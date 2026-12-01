@@ -23,7 +23,7 @@
   --font-mono: ui-monospace, 'Cascadia Code', 'SF Mono', Consolas, monospace;
 
   --measure: 68ch;
-  --content: 1120px;
+  --content: 1180px;
   --gutter: clamp(20px, 4vw, 40px);
   --radius: 12px;
 
@@ -134,3 +134,279 @@ img, svg, video { max-width: 100%; height: auto; }
   font-size: 0.9rem;
 }
 .footer p { margin: 0 auto; }
+
+/* --- Shared components --- */
+.section__lede { font-size: 1.15rem; color: var(--text-muted); margin-bottom: 2.2rem; }
+.section__aside { color: var(--text-muted); font-size: 0.95rem; margin-top: 2rem; }
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 11px 18px;
+  border-radius: 10px;
+  border: 1px solid var(--border-strong);
+  background: var(--surface);
+  color: var(--text);
+  font-weight: 500;
+  font-size: 0.97rem;
+  text-decoration: none;
+  transition: background-color 120ms ease, border-color 120ms ease;
+}
+.btn:hover { background: var(--surface-2); color: var(--text); }
+.btn--primary { background: var(--accent); border-color: var(--accent); color: var(--accent-text); }
+.btn--primary:hover { background: var(--accent-strong); border-color: var(--accent-strong); color: var(--accent-text); }
+.btn--quiet { border-color: transparent; background: transparent; color: var(--accent-strong); padding-inline: 8px; }
+.btn--quiet:hover { background: var(--accent-soft); }
+
+.pill {
+  display: inline-block;
+  padding: 2px 10px;
+  border-radius: 999px;
+  font-size: 0.8rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.pill--ok { background: var(--accent-soft); color: var(--accent-strong); }
+.pill--review { background: #fdf0dc; color: #8a4d05; }
+
+.chip {
+  display: inline-block;
+  padding: 1px 9px;
+  border: 1px solid var(--border-strong);
+  border-radius: 999px;
+  font-size: 0.85rem;
+  color: var(--text-muted);
+}
+.chip--strong { border-color: var(--accent); color: var(--accent-strong); font-weight: 600; }
+
+.cite {
+  font-size: 0.78em;
+  font-weight: 600;
+  color: var(--accent-strong);
+  vertical-align: 0.15em;
+}
+
+.node { color: var(--accent-strong); }
+code.node { font-size: 0.86em; }
+
+/* A small label naming the run a number comes from (model, prompt version, date). */
+.tag {
+  display: inline-block;
+  margin-top: 4px;
+  font-size: 0.8rem;
+  color: var(--text-faint);
+}
+
+/* --- Hero --- */
+.hero {
+  display: grid;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+  gap: 40px 56px;
+  align-items: start;
+  padding-top: clamp(40px, 7vw, 88px);
+}
+.hero__name {
+  font-size: clamp(3.4rem, 8vw, 6rem);
+  font-weight: 500;
+  font-variation-settings: 'opsz' 144;
+  letter-spacing: -0.03em;
+  color: var(--accent-strong);
+  margin-bottom: 0.15em;
+}
+.hero__claim {
+  font-family: var(--font-display);
+  font-size: clamp(1.5rem, 2.6vw, 1.95rem);
+  line-height: 1.25;
+  color: var(--text);
+  margin-bottom: 0.9em;
+}
+.hero__lede { color: var(--text-muted); }
+.hero__actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 1.6rem; }
+
+/* The annotated ticket: the card's parts sit in column 1, a note for each part in column 2. */
+.specimen {
+  margin: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 180px;
+  column-gap: 24px;
+}
+.specimen__row { display: contents; }
+.specimen__part {
+  background: var(--surface);
+  border-inline: 1px solid var(--border-strong);
+  padding: 14px 20px;
+}
+.specimen__part + .specimen__part { border-top: 1px solid var(--border); }
+.specimen__row:not(:first-child) .specimen__part { border-top: 1px solid var(--border); }
+.specimen__head {
+  border-top: 1px solid var(--border-strong);
+  border-radius: 14px 14px 0 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  background: var(--surface-2);
+}
+.specimen__foot {
+  border-bottom: 1px solid var(--border-strong);
+  border-radius: 0 0 14px 14px;
+  box-shadow: 0 18px 40px -24px rgb(16 35 26 / 0.35);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  background: var(--surface-2);
+}
+.specimen__status { font-size: 0.88rem; color: var(--text-muted); }
+.specimen__ref { font-family: var(--font-mono); font-size: 0.85rem; color: var(--text-faint); }
+.specimen__subject { font-weight: 600; font-size: 0.95rem; flex: 1; min-width: 0; }
+.specimen__label {
+  margin: 0 0 4px;
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--text-faint);
+}
+.specimen__text { margin: 0; font-size: 0.94rem; line-height: 1.55; }
+.specimen__source { margin: 8px 0 0; font-size: 0.82rem; color: var(--text-muted); }
+.redact {
+  display: inline-block;
+  padding: 0 6px;
+  border-radius: 4px;
+  background: var(--text);
+  color: var(--bg);
+  font-family: var(--font-mono);
+  font-size: 0.75em;
+  letter-spacing: 0.02em;
+}
+.checks { margin: 0; padding: 0; list-style: none; display: grid; gap: 3px; font-size: 0.88rem; }
+.checks li::before { content: '✓'; color: var(--accent); font-weight: 700; margin-right: 8px; }
+
+/* Each note is pinned to its row; a leader line runs back to the card. */
+.specimen__note {
+  position: relative;
+  align-self: center;
+  margin: 6px 0;
+  padding-left: 30px;
+  font-size: 0.82rem;
+  line-height: 1.45;
+  color: var(--text-muted);
+}
+.specimen__note::before {
+  content: attr(data-step);
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--accent);
+  color: var(--accent-text);
+  font-size: 0.72rem;
+  font-weight: 700;
+  line-height: 20px;
+  text-align: center;
+}
+.specimen__note::after {
+  content: '';
+  position: absolute;
+  left: -24px;
+  top: 10px;
+  width: 22px;
+  border-top: 1px dashed var(--accent);
+}
+.specimen__note .node { display: block; font-weight: 600; }
+.specimen__caption {
+  grid-column: 1 / -1;
+  margin-top: 14px;
+  font-size: 0.8rem;
+  color: var(--text-faint);
+  max-width: var(--measure);
+}
+
+/* The four numbers, each with the run it comes from. Quiet on purpose. */
+.evidence {
+  grid-column: 1 / -1;
+  margin: 8px 0 0;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  border-top: 1px solid var(--border-strong);
+}
+.evidence__item { padding: 18px 20px 0 0; }
+.evidence__item + .evidence__item { padding-left: 20px; border-left: 1px solid var(--border); }
+.evidence dt { font-size: 0.86rem; color: var(--text-muted); order: 2; }
+.evidence__item { display: flex; flex-direction: column; }
+.evidence__value {
+  order: 1;
+  margin: 0 0 2px;
+  font-family: var(--font-display);
+  font-size: 1.9rem;
+  font-variant-numeric: lining-nums tabular-nums;
+  color: var(--text);
+}
+.evidence__note { order: 3; margin: 2px 0 0; font-size: 0.8rem; color: var(--text-faint); }
+
+/* --- What it does: a real sequence, so the steps are numbered --- */
+.steps {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 28px;
+  counter-reset: step;
+}
+.steps__item { counter-increment: step; position: relative; padding-top: 52px; }
+.steps__item::before {
+  content: counter(step);
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  border: 1.5px solid var(--accent);
+  color: var(--accent-strong);
+  background: var(--bg);
+  font-family: var(--font-display);
+  font-size: 1.05rem;
+  line-height: 31px;
+  text-align: center;
+  z-index: 1;
+}
+.steps__item:not(:last-child)::after {
+  content: '';
+  position: absolute;
+  top: 17px;
+  left: 42px;
+  right: -20px;
+  border-top: 1px solid var(--border-strong);
+}
+.steps__item h3 { font-size: 1.2rem; }
+.steps__item p { color: var(--text-muted); font-size: 0.97rem; }
+
+/* --- Narrow screens --- */
+@media (max-width: 960px) {
+  .hero { grid-template-columns: minmax(0, 1fr); }
+  .evidence { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .evidence__item:nth-child(3) { padding-left: 0; border-left: 0; }
+  .steps { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .steps__item:nth-child(2)::after { display: none; }
+}
+@media (max-width: 640px) {
+  /* Notes move inside the card, under the part they describe. */
+  .specimen { grid-template-columns: minmax(0, 1fr); }
+  .specimen__note {
+    margin: 0;
+    padding: 0 20px 14px 50px;
+    background: var(--surface);
+    border-inline: 1px solid var(--border-strong);
+    align-self: stretch;
+  }
+  .specimen__note::before { left: 20px; }
+  .specimen__note::after { display: none; }
+  .specimen__gap { display: none; }
+  .specimen__row:last-of-type .specimen__note { border-bottom: 1px solid var(--border-strong); border-radius: 0 0 14px 14px; background: var(--surface-2); }
+  .specimen__foot { border-bottom: 0; border-radius: 0; box-shadow: none; }
+  .topbar__links { display: none; }
+  .steps { grid-template-columns: minmax(0, 1fr); }
+  .steps__item::after { display: none; }
+}

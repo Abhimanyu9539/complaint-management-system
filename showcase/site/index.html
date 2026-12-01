@@ -34,16 +34,134 @@
   </header>
 
   <main id="main">
-    <section id="hero" class="section hero">
-      <h1>I ship production LLM systems, end to end.</h1>
+    <section id="hero" class="section hero" aria-labelledby="hero-title">
+      <div class="hero__intro">
+        <h1 id="hero-title" class="hero__name">Resolvr</h1>
+        <p class="hero__claim">An LLM support desk I designed, built, evaluated and instrumented end to end.</p>
+        <p class="hero__lede">Resolvr is a complaint management system. Two LangGraph agents mask, route and
+          answer each complaint with cited, checked drafts. A person reviews every reply before it goes
+          out, and each reply sent becomes knowledge for the next one. It is measured with LLM-judged
+          evals, traced in LangSmith and watched with Prometheus.</p>
+        <div class="hero__actions">
+          <a class="btn btn--primary" href="#demo">Watch the demo</a>
+          <a class="btn" href="https://github.com/Abhimanyu9539/complaint-management-system">Code on GitHub</a>
+          <a class="btn btn--quiet" href="#architecture">Architecture</a>
+        </div>
+      </div>
+
+      <figure class="specimen" aria-labelledby="specimen-caption">
+        <div class="specimen__row">
+          <div class="specimen__part specimen__head">
+            <span class="specimen__ref">T-12</span>
+            <span class="specimen__subject">Refund not received after return</span>
+          </div>
+          <span class="specimen__gap" aria-hidden="true"></span>
+        </div>
+        <div class="specimen__row">
+          <div class="specimen__part">
+            <p class="specimen__label">Complaint</p>
+            <p class="specimen__text">I returned my AirPure 300 purifier (order #48213) on 21 November and
+              the pickup was confirmed, but the ₹6,499 refund still hasn't reached my card. Call me on
+              <span class="redact">PHONE_NUMBER</span>.</p>
+          </div>
+          <p class="specimen__note" data-step="1"><code class="node">input_guard</code> masked the phone number before any model saw the text.</p>
+        </div>
+        <div class="specimen__row">
+          <div class="specimen__part">
+            <p class="specimen__label">Department</p>
+            <p class="specimen__text"><span class="chip chip--strong">Billing</span> <span class="chip">runner-up: Returns</span></p>
+          </div>
+          <p class="specimen__note" data-step="2"><code class="node">classify_ticket</code> ranked all 12 departments.</p>
+        </div>
+        <div class="specimen__row">
+          <div class="specimen__part">
+            <p class="specimen__label">Draft reply</p>
+            <p class="specimen__text">Hi Rohan, thanks for your patience. Your return pickup for order
+              #48213 is confirmed, so your ₹6,499 refund is on its way. Refunds to a card post within
+              5–7 working days once initiated, depending on the issuing bank <span class="cite">[1]</span>.</p>
+            <p class="specimen__source"><span class="cite">[1]</span> Billing &amp; Refunds Policy, §4 Refund Timelines</p>
+          </div>
+          <p class="specimen__note" data-step="3"><code class="node">retrieve_policies</code> found the clause with hybrid search and a rerank.</p>
+        </div>
+        <div class="specimen__row">
+          <div class="specimen__part">
+            <p class="specimen__label">Checks</p>
+            <ul class="checks">
+              <li>Every citation points at a source</li>
+              <li>₹6,499 and 5–7 days appear in the sources</li>
+              <li>A policy backs the remedy</li>
+              <li>No personal data in the reply</li>
+            </ul>
+          </div>
+          <p class="specimen__note" data-step="4"><code class="node">ticket_output_guard</code> checked every figure and citation, with one self-correcting retry.</p>
+        </div>
+        <div class="specimen__row">
+          <div class="specimen__part specimen__foot">
+            <span class="pill pill--ok">Drafted</span>
+            <span class="specimen__status">No review reasons. Ready for the agent to send.</span>
+          </div>
+          <p class="specimen__note" data-step="5"><span class="node">Review gate</span> A plain function, not a model. It lists any reasons a draft needs a closer look.</p>
+        </div>
+        <figcaption id="specimen-caption" class="specimen__caption">One complaint, annotated with the part of the system that handled each step. The demo customer and order are made up; the policy text is from the seed corpus.</figcaption>
+      </figure>
+
+      <dl class="evidence">
+        <div class="evidence__item">
+          <dt>Policy retrieval recall</dt>
+          <dd class="evidence__value" data-fact="recall" data-source="backend/evals/README.md" data-evidence="0.933, 0.955">0.93–0.96</dd>
+          <dd class="evidence__note">2 runs on gpt-6-luna, 30 policy questions</dd>
+        </div>
+        <div class="evidence__item">
+          <dt>Department routing, top 1</dt>
+          <dd class="evidence__value" data-fact="routing-top1" data-source="README.md">27/30</dd>
+          <dd class="evidence__note">12 departments; the right one is in the top 2 for all 30</dd>
+        </div>
+        <div class="evidence__item">
+          <dt>Customer reply faithfulness</dt>
+          <dd class="evidence__value" data-fact="reply-faithfulness" data-source="README.md">0.95–0.98</dd>
+          <dd class="evidence__note">LLM-judged, 30 tickets through the ticket graph</dd>
+        </div>
+        <div class="evidence__item">
+          <dt>LangGraph agents</dt>
+          <dd class="evidence__value">20 + 10 nodes</dd>
+          <dd class="evidence__note">A chat graph and a ticket graph that share 4 nodes</dd>
+        </div>
+      </dl>
     </section>
 
     <section id="demo" class="section">
       <h2>The demo</h2>
     </section>
 
-    <section id="what" class="section">
-      <h2>What it does</h2>
+    <section id="what" class="section" aria-labelledby="what-title">
+      <h2 id="what-title">What it does</h2>
+      <p class="section__lede">A support team gets complaints by web form and email. Resolvr drafts every
+        reply with its evidence attached, and leaves the decision to send with a person.</p>
+      <ol class="steps">
+        <li class="steps__item">
+          <h3>A complaint arrives</h3>
+          <p>From the web form or by email. Personal data and credentials are masked before any model
+            sees the text.</p>
+        </li>
+        <li class="steps__item">
+          <h3>A cited draft is ready</h3>
+          <p>The ticket graph routes it to a department, finds the policies and past cases that apply,
+            and drafts a reply that cites them. Checks catch invented figures and unbacked promises.</p>
+        </li>
+        <li class="steps__item">
+          <h3>A person decides</h3>
+          <p>The agent sees why a draft needs a closer look, edits it, and sends it, or escalates to a
+            department and gets a redraft built on the department's answer.</p>
+        </li>
+        <li class="steps__item">
+          <h3>The answer becomes knowledge</h3>
+          <p>Each night, sent replies are summarised, scrubbed and indexed as past cases, so the next
+            similar complaint is drafted from what the team actually did.</p>
+        </li>
+      </ol>
+      <p class="section__aside">The seed knowledge base models an Indian D2C e-commerce brand:
+        <span data-fact="corpus" data-source="README.md" data-evidence="34 policies and 20 resolved cases">34 policies and 20 resolved cases</span>
+        across 12 departments.</p>
     </section>
 
     <section id="architecture" class="section">
