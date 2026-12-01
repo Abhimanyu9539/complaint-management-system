@@ -2,6 +2,8 @@
 
 An LLM-powered support desk for customer complaints.
 
+**[See the project page](https://abhimanyu9539.github.io/complaint-management-system/)**: architecture, workflows, evals and a recorded demo.
+
 A complaint can arrive through the web form or by email. When it does, a LangGraph agent masks
 personal data in it and routes it to one of 12 departments. It then retrieves the relevant company
 policies and similar past cases, and drafts a cited reply to the customer. A deterministic gate
@@ -20,7 +22,7 @@ departments.
 
 ### At a glance
 
-- **2 LangGraph workflows.** A **19-node chat graph** (5 parent nodes and two 7-node subgraphs) and a
+- **2 LangGraph workflows.** A **20-node chat graph** (6 parent nodes and two 7-node subgraphs) and a
   **10-node ticket graph**. The two share their guard and retrieval nodes.
 - **Hybrid RAG.** Dense and BM25 sparse vectors in Qdrant, fused with RRF, plus multi-query
   rewriting, a cross-encoder reranker and a relevance gate.
@@ -61,7 +63,7 @@ Qdrant is a derived index that can be rebuilt from it. MongoDB holds chat histor
 
 ## LLM architecture
 
-### Workflow 1: the chat graph (19 nodes)
+### Workflow 1: the chat graph (20 nodes)
 
 This is the agent's assistant, served over SSE at `POST /api/v1/chat`. A parent graph guards and
 classifies each message, then hands it to one of two compiled subgraphs ("lanes"). Each lane has its
@@ -77,22 +79,23 @@ own retrieval, generation and guard nodes, so either can change without touching
 | 3  | `analyze_query`            | Structured output with the intent (complaint, knowledge lookup or other), lookup target, risk flags, and 2–3 policy-worded query rewrites                           | cheap                |
 | 4  | `smalltalk`                | Greetings and "what can you do?"                                                                                                                                     | cheap                |
 | 5  | `record_turn`              | Saves the turn (masked text and citations) to MongoDB through the LangGraph checkpointer                                                                             | —                   |
+| 6  | `compact_history`          | Once unsummarised turns pass 6,000 tokens, folds all but the last 6 into a running summary, one section per complaint | cheap                |
 |    | **Complaint lane**         | *Helps an agent resolve a customer's complaint*                                                                                                                      |                      |
-| 6  | `retrieve_policies`        | Multi-query hybrid search, one rerank, relevance gate (see[Retrieval](#retrieval))                                                                                   | embeddings, reranker |
-| 7  | `retrieve_cases`           | Top 4 similar past cases, searched with the customer's own wording (runs in parallel with 6)                                                                         | embeddings           |
-| 8  | `join_retrieval`           | Waits for both retrievals, then routes to`generate` or `no_match`                                                                                                    | —                   |
-| 9  | `generate`                 | Agent-facing draft that cites policies and past cases as`[n]`                                                                                                        | **main**             |
-| 10 | `output_guard`             | Grounding checks. On failure it sends the reasons back to`generate` for one revision.                                                                                | rules (+ judge)      |
-| 11 | `add_caveat`               | The retry failed too: keeps the draft and adds a caution banner listing the failed checks                                                                            | —                   |
-| 12 | `no_match`                 | No policy cleared the relevance gate, so it says so instead of guessing                                                                                              | —                   |
+| 7  | `retrieve_policies`        | Multi-query hybrid search, one rerank, relevance gate (see[Retrieval](#retrieval))                                                                                   | embeddings, reranker |
+| 8  | `retrieve_cases`           | A hybrid pool of 20 past cases, searched with the customer's own wording, reranked to the top 4; any case under 0.50 is dropped (runs in parallel with 7) | embeddings, reranker |
+| 9  | `join_retrieval`           | Waits for both retrievals, then routes to`generate` or `no_match`                                                                                                    | —                   |
+| 10 | `generate`                 | Agent-facing draft that cites policies and past cases as`[n]`                                                                                                        | **main**             |
+| 11 | `output_guard`             | Grounding checks. On failure it sends the reasons back to`generate` for one revision.                                                                                | rules (+ judge)      |
+| 12 | `add_caveat`               | The retry failed too: keeps the draft and adds a caution banner listing the failed checks                                                                            | —                   |
+| 13 | `no_match`                 | No policy cleared the relevance gate, so it says so instead of guessing                                                                                              | —                   |
 |    | **Lookup lane**            | *Answers the agent's own question about policy or past cases*                                                                                                        |                      |
-| 13 | `lookup_retrieve_policies` | The same policy search. Skipped when the question is only about cases.                                                                                               | embeddings, reranker |
-| 14 | `lookup_retrieve_cases`    | A wider pool (20, reranked to 8, gated at 0.50), because an agent may ask for a list                                                                                 | embeddings, reranker |
-| 15 | `lookup_join_retrieval`    | Reports no match only when both corpora come back empty                                                                                                              | —                   |
-| 16 | `lookup_generate`          | Cited answer to the agent's question                                                                                                                                 | **main**             |
-| 17 | `lookup_guard`             | The same checks, minus "must cite a policy". No retry.                                                                                                               | rules (+ judge)      |
-| 18 | `lookup_caveat`            | Adds a caution banner to an answer that failed its checks                                                                                                            | —                   |
-| 19 | `lookup_no_match`          | Nothing relevant in either corpus                                                                                                                                    | —                   |
+| 14 | `lookup_retrieve_policies` | The same policy search. Skipped when the question is only about cases.                                                                                               | embeddings, reranker |
+| 15 | `lookup_retrieve_cases`    | A wider pool (20, reranked to 8, gated at 0.50), because an agent may ask for a list                                                                                 | embeddings, reranker |
+| 16 | `lookup_join_retrieval`    | Reports no match only when both corpora come back empty                                                                                                              | —                   |
+| 17 | `lookup_generate`          | Cited answer to the agent's question                                                                                                                                 | **main**             |
+| 18 | `lookup_guard`             | The same checks, minus "must cite a policy". No retry.                                                                                                               | rules (+ judge)      |
+| 19 | `lookup_caveat`            | Adds a caution banner to an answer that failed its checks                                                                                                            | —                   |
+| 20 | `lookup_no_match`          | Nothing relevant in either corpus                                                                                                                                    | —                   |
 
 ### Workflow 2: the ticket graph (10 nodes)
 
@@ -111,7 +114,7 @@ branches, so a failure in one never loses the other.
 | 4  | `retrieve_policies`   | Shared with the chat graph                                                                                                                  | embeddings, reranker |
 | 5  | `retrieve_cases`      | Shared with the chat graph                                                                                                                  | embeddings           |
 | 6  | `join_retrieval`      | Shared with the chat graph                                                                                                                  | —                   |
-| 7  | `find_precedents`     | Reranks the retrieved past cases that carry a department's answer. Those scoring ≥ 0.70 become citable guidance.                           | reranker             |
+| 7  | `find_precedents`     | Takes the retrieved past cases that carry a department's answer. Those whose rerank score (from `retrieve_cases`) is ≥ 0.70 become citable guidance. | —                    |
 | 8  | `draft_reply`         | Customer reply. Department guidance is cited first as`[1]`, then precedents, policies and cases.                                            | **main**             |
 | 9  | `ticket_output_guard` | The same grounding checks, worded for a customer reply. The figures check also accepts numbers the customer gave.                           | rules (+ judge)      |
 | 10 | `ticket_no_match`     | Nothing to draft from: writes a holding reply with the ticket reference and no promises                                                     | —                   |

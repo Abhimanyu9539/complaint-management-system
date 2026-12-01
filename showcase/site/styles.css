@@ -383,6 +383,52 @@ code.node { font-size: 0.86em; }
 .steps__item h3 { font-size: 1.2rem; }
 .steps__item p { color: var(--text-muted); font-size: 0.97rem; }
 
+/* --- Architecture --- */
+.system { margin: 0 0 3.5rem; }
+#system-diagram { display: block; width: 100%; height: auto; }
+.sd-col-label text { font: 600 13px var(--font-sans); fill: var(--text-faint); }
+.sd-box rect { fill: var(--surface); stroke: var(--border-strong); stroke-width: 1.2; }
+.sd-box--strong rect { fill: var(--surface-2); stroke: var(--accent); }
+.sd-box--accent rect { fill: var(--accent-soft); stroke: var(--accent); stroke-width: 1.5; }
+.sd-box--quiet rect { fill: var(--bg); stroke-dasharray: 4 4; }
+.sd-title { font: 600 16px var(--font-sans); fill: var(--text); }
+.sd-sub { font: 400 13.5px var(--font-sans); fill: var(--text-muted); }
+.sd-edge path { fill: none; stroke: var(--accent-strong); stroke-width: 1.4; }
+.sd-edge .sd-edge--dash, .sd-edge--side .sd-edge--dash { stroke-dasharray: 3 4; stroke: var(--border-strong); }
+
+.arch__sub { margin-top: 0.5rem; }
+
+.graphs { display: grid; gap: 18px; margin-top: 1.5rem; }
+.graph {
+  border: 1px solid var(--border-strong);
+  border-radius: 12px;
+  background: var(--surface);
+}
+.graph > summary {
+  cursor: pointer;
+  padding: 14px 20px;
+  font-weight: 600;
+}
+.graph__body {
+  display: grid;
+  grid-template-columns: minmax(0, 260px) minmax(0, 1fr);
+  gap: 24px;
+  padding: 4px 20px 20px;
+  align-items: start;
+}
+.graph__img { width: 100%; height: auto; border: 1px solid var(--border); border-radius: 8px; background: #fff; }
+.graph__link { display: block; }
+.graph__link:hover .graph__img { border-color: var(--accent); }
+.table-wrap { overflow-x: auto; }
+.nodes { width: 100%; border-collapse: collapse; font-size: 0.88rem; line-height: 1.45; }
+.nodes th, .nodes td { text-align: left; vertical-align: top; padding: 7px 10px; border-bottom: 1px solid var(--border); }
+.nodes thead th { font-size: 0.8rem; color: var(--text-faint); font-weight: 600; }
+.nodes td:first-child { color: var(--text-faint); font-variant-numeric: tabular-nums; }
+.nodes td:nth-child(2) { white-space: nowrap; }
+.nodes td:last-child { white-space: nowrap; color: var(--text-muted); }
+.nodes__group th { padding-top: 14px; color: var(--accent-strong); font-weight: 600; font-size: 0.85rem; }
+.nodes tr[data-shared="true"] td:nth-child(2) code { background: var(--accent-soft); padding: 1px 5px; border-radius: 4px; }
+
 /* --- Narrow screens --- */
 @media (max-width: 960px) {
   .hero { grid-template-columns: minmax(0, 1fr); }
@@ -390,6 +436,8 @@ code.node { font-size: 0.86em; }
   .evidence__item:nth-child(3) { padding-left: 0; border-left: 0; }
   .steps { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .steps__item:nth-child(2)::after { display: none; }
+  .graph__body { grid-template-columns: minmax(0, 1fr); }
+  .graph__img { max-width: 420px; }
 }
 @media (max-width: 640px) {
   /* Notes move inside the card, under the part they describe. */

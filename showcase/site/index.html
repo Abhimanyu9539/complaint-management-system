@@ -164,8 +164,201 @@
         across 12 departments.</p>
     </section>
 
-    <section id="architecture" class="section">
-      <h2>Architecture</h2>
+    <section id="architecture" class="section" aria-labelledby="architecture-title">
+      <h2 id="architecture-title">Architecture</h2>
+      <p class="section__lede">A FastAPI service runs two LangGraph agents over one retrieval stack.
+        Postgres in Supabase is the source of truth; the Qdrant index can be rebuilt from it at any time.</p>
+
+      <figure class="system">
+        <svg id="system-diagram" viewBox="0 0 1100 560" role="img" aria-labelledby="system-title system-desc">
+          <title id="system-title">System diagram</title>
+          <desc id="system-desc">Customers reach the FastAPI service by web form or by email through n8n.
+            Agents use the workbench and chat. The API runs the ticket graph and the chat graph, which read
+            policies and past cases from Qdrant, and store tickets in Supabase and chat memory in MongoDB.
+            Replies go out over SMTP. Airflow mints sent replies into past cases each night. LangSmith traces
+            every node and Prometheus scrapes metrics. All model calls go through OpenRouter.</desc>
+          <defs>
+            <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+              <path d="M0 0 L10 5 L0 10 z" fill="#0b6e4b"/>
+            </marker>
+          </defs>
+          <g class="sd-col-label">
+            <text x="20" y="28">Who</text>
+            <text x="300" y="28">Service</text>
+            <text x="560" y="28">Agents</text>
+            <text x="840" y="28">Data</text>
+          </g>
+
+          <!-- Channels -->
+          <g class="sd-box"><rect x="20" y="48" width="210" height="64" rx="10"/>
+            <text x="36" y="76" class="sd-title">Customer, web form</text>
+            <text x="36" y="98" class="sd-sub">POST /tickets, public</text></g>
+          <g class="sd-box"><rect x="20" y="132" width="210" height="64" rx="10"/>
+            <text x="36" y="160" class="sd-title">Customer, email</text>
+            <text x="36" y="182" class="sd-sub">IMAP via n8n, screened</text></g>
+          <g class="sd-box"><rect x="20" y="216" width="210" height="64" rx="10"/>
+            <text x="36" y="244" class="sd-title">Support agent</text>
+            <text x="36" y="266" class="sd-sub">Workbench and chat</text></g>
+          <g class="sd-box"><rect x="20" y="300" width="210" height="64" rx="10"/>
+            <text x="36" y="328" class="sd-title">Department</text>
+            <text x="36" y="350" class="sd-sub">Answers escalations by email</text></g>
+
+          <!-- API -->
+          <g class="sd-box sd-box--strong"><rect x="300" y="48" width="190" height="316" rx="12"/>
+            <text x="318" y="78" class="sd-title">FastAPI</text>
+            <text x="318" y="104" class="sd-sub">Supabase Auth, roles</text>
+            <text x="318" y="128" class="sd-sub">Ticket service</text>
+            <text x="318" y="152" class="sd-sub">Review gate</text>
+            <text x="318" y="176" class="sd-sub">Escalation service</text>
+            <text x="318" y="200" class="sd-sub">Chat over SSE</text>
+            <text x="318" y="224" class="sd-sub">Email in, email out</text>
+            <text x="318" y="248" class="sd-sub">Flywheel endpoints</text>
+            <text x="318" y="272" class="sd-sub">/metrics, /health</text></g>
+
+          <!-- Graphs -->
+          <g class="sd-box sd-box--accent"><rect x="560" y="48" width="210" height="110" rx="12"/>
+            <text x="578" y="78" class="sd-title">Ticket graph</text>
+            <text x="578" y="102" class="sd-sub">10 nodes, once per ticket</text>
+            <text x="578" y="126" class="sd-sub">classify, retrieve, draft,</text>
+            <text x="578" y="146" class="sd-sub">check, retry once</text></g>
+          <g class="sd-box sd-box--accent"><rect x="560" y="182" width="210" height="110" rx="12"/>
+            <text x="578" y="212" class="sd-title">Chat graph</text>
+            <text x="578" y="236" class="sd-sub">20 nodes, two lanes</text>
+            <text x="578" y="260" class="sd-sub">complaint help, lookups,</text>
+            <text x="578" y="280" class="sd-sub">memory summary</text></g>
+          <g class="sd-box"><rect x="560" y="316" width="210" height="64" rx="10"/>
+            <text x="578" y="342" class="sd-title">OpenRouter</text>
+            <text x="578" y="364" class="sd-sub">Every model and rerank call</text></g>
+
+          <!-- Data -->
+          <g class="sd-box"><rect x="840" y="48" width="240" height="78" rx="10"/>
+            <text x="858" y="76" class="sd-title">Supabase Postgres</text>
+            <text x="858" y="98" class="sd-sub">Tickets, drafts, cases, policies,</text>
+            <text x="858" y="116" class="sd-sub">feedback, runs. Source of truth.</text></g>
+          <g class="sd-box"><rect x="840" y="146" width="240" height="78" rx="10"/>
+            <text x="858" y="174" class="sd-title">Qdrant</text>
+            <text x="858" y="196" class="sd-sub">Policies and cases, dense and</text>
+            <text x="858" y="214" class="sd-sub">BM25 vectors. Rebuildable.</text></g>
+          <g class="sd-box"><rect x="840" y="244" width="240" height="60" rx="10"/>
+            <text x="858" y="272" class="sd-title">MongoDB</text>
+            <text x="858" y="292" class="sd-sub">Chat memory (checkpointer)</text></g>
+
+          <!-- Edges -->
+          <g class="sd-edge">
+            <path d="M230 80 H300" marker-end="url(#arrow)"/>
+            <path d="M230 164 H300" marker-end="url(#arrow)"/>
+            <path d="M230 248 H300" marker-end="url(#arrow)" marker-start="url(#arrow)"/>
+            <path d="M230 332 H300" marker-end="url(#arrow)" marker-start="url(#arrow)"/>
+            <path d="M490 103 H560" marker-end="url(#arrow)"/>
+            <path d="M490 237 H560" marker-end="url(#arrow)"/>
+            <path d="M770 103 H805 V87 H840" marker-end="url(#arrow)"/>
+            <path d="M770 120 H805 V185 H840" marker-end="url(#arrow)"/>
+            <path d="M770 237 H815 V200 H840" marker-end="url(#arrow)"/>
+            <path d="M770 260 H815 V274 H840" marker-end="url(#arrow)"/>
+            <path d="M665 158 V182" class="sd-edge--dash"/>
+            <path d="M665 292 V316" class="sd-edge--dash"/>
+          </g>
+
+          <!-- Side systems -->
+          <g class="sd-box sd-box--quiet"><rect x="20" y="420" width="250" height="110" rx="10"/>
+            <text x="38" y="450" class="sd-title">SMTP out</text>
+            <text x="38" y="474" class="sd-sub">Replies to customers and</text>
+            <text x="38" y="494" class="sd-sub">questions to departments,</text>
+            <text x="38" y="514" class="sd-sub">tagged [T-n] to match replies</text></g>
+          <g class="sd-box sd-box--quiet"><rect x="300" y="420" width="250" height="110" rx="10"/>
+            <text x="318" y="450" class="sd-title">Airflow, 01:00 IST</text>
+            <text x="318" y="474" class="sd-sub">Mints yesterday's sent replies</text>
+            <text x="318" y="494" class="sd-sub">into past cases, one at a time,</text>
+            <text x="318" y="514" class="sd-sub">skipping duplicates</text></g>
+          <g class="sd-box sd-box--quiet"><rect x="580" y="420" width="240" height="110" rx="10"/>
+            <text x="598" y="450" class="sd-title">LangSmith</text>
+            <text x="598" y="474" class="sd-sub">A span for every node under</text>
+            <text x="598" y="494" class="sd-sub">chat_turn and ticket_run</text></g>
+          <g class="sd-box sd-box--quiet"><rect x="840" y="420" width="240" height="110" rx="10"/>
+            <text x="858" y="450" class="sd-title">Prometheus</text>
+            <text x="858" y="474" class="sd-sub">Status funnel, latency, guard</text>
+            <text x="858" y="494" class="sd-sub">results, tokens and cost;</text>
+            <text x="858" y="514" class="sd-sub">alert rules incl. LLM budget</text></g>
+          <g class="sd-edge sd-edge--side">
+            <path d="M330 364 V390 H145 V420" marker-end="url(#arrow)"/>
+            <path d="M425 420 V364" marker-end="url(#arrow)"/>
+            <path d="M665 380 V420" class="sd-edge--dash"/>
+            <path d="M470 364 V395 H960 V420" class="sd-edge--dash"/>
+          </g>
+        </svg>
+      </figure>
+
+      <h3 class="arch__sub">The two LangGraph agents</h3>
+      <p>The ticket graph runs once per complaint, in the background, and writes the customer-facing
+        draft. The chat graph answers the agent's own questions. They share their guard and retrieval
+        nodes, so a fix to retrieval improves both. Select a node to see what it does.</p>
+
+      <div id="explorer" class="explorer" hidden></div>
+
+      <div class="graphs">
+        <details class="graph" open>
+          <summary>Chat graph, 20 nodes</summary>
+          <div class="graph__body">
+            <a class="graph__link" href="assets/graph-chat.png"><img class="graph__img" src="assets/graph-chat.png" width="1236" height="1615" loading="lazy"
+                 alt="The chat graph as drawn by LangGraph: input guard, analyze query, then the complaint lane, the lookup lane or smalltalk, then record turn and compact history."></a>
+            <div class="table-wrap">
+              <table id="nodes-chat" class="nodes">
+                <thead><tr><th scope="col">#</th><th scope="col">Node</th><th scope="col">What it does</th><th scope="col">Model</th></tr></thead>
+                <tbody>
+                  <tr class="nodes__group"><th colspan="4" scope="rowgroup">Parent graph</th></tr>
+                  <tr data-node="input_guard" data-role="rules" data-shared="true" data-group="parent"><td>1</td><td><code>input_guard</code></td><td>Enforces length limits. Masks personal data (Presidio, plus Aadhaar and PAN) and credentials (OTP, UPI PIN, CVV). An optional NeMo rail blocks prompt injection. Fails closed.</td><td>rules (+ cheap)</td></tr>
+                  <tr data-node="blocked_input" data-role="none" data-shared="false" data-group="parent"><td>2</td><td><code>blocked_input</code></td><td>Tells the agent to handle a blocked message by hand.</td><td>none</td></tr>
+                  <tr data-node="analyze_query" data-role="cheap" data-shared="false" data-group="parent"><td>3</td><td><code>analyze_query</code></td><td>Structured output: the intent (complaint, knowledge lookup or other), the lookup target, risk flags and 2–3 policy-worded rewrites. Mid-conversation it also rewrites a follow-up into a standalone question.</td><td>cheap</td></tr>
+                  <tr data-node="smalltalk" data-role="cheap" data-shared="false" data-group="parent"><td>4</td><td><code>smalltalk</code></td><td>Greetings and "what can you do?"</td><td>cheap</td></tr>
+                  <tr data-node="record_turn" data-role="none" data-shared="false" data-group="parent"><td>5</td><td><code>record_turn</code></td><td>Saves the turn (masked text and citations) to MongoDB through the LangGraph checkpointer.</td><td>none</td></tr>
+                  <tr data-node="compact_history" data-role="cheap" data-shared="false" data-group="parent"><td>6</td><td><code>compact_history</code></td><td>Once unsummarised turns pass 6,000 tokens, folds all but the last 6 into a running summary, one section per complaint.</td><td>cheap</td></tr>
+                  <tr class="nodes__group"><th colspan="4" scope="rowgroup">Complaint lane: helps the agent resolve a customer's complaint</th></tr>
+                  <tr data-node="retrieve_policies" data-role="reranker" data-shared="true" data-group="complaint"><td>7</td><td><code>retrieve_policies</code></td><td>Multi-query hybrid search, one rerank, a relevance gate.</td><td>embeddings, reranker</td></tr>
+                  <tr data-node="retrieve_cases" data-role="reranker" data-shared="true" data-group="complaint"><td>8</td><td><code>retrieve_cases</code></td><td>A hybrid pool of 20 past cases, searched with the customer's own wording and reranked to the top 4. Any case under 0.50 is dropped. Runs in parallel with 7.</td><td>embeddings, reranker</td></tr>
+                  <tr data-node="join_retrieval" data-role="none" data-shared="true" data-group="complaint"><td>9</td><td><code>join_retrieval</code></td><td>Waits for both retrievals, then routes to <code>generate</code> or <code>no_match</code>.</td><td>none</td></tr>
+                  <tr data-node="generate" data-role="main" data-shared="false" data-group="complaint"><td>10</td><td><code>generate</code></td><td>An agent-facing draft that cites policies and past cases as [n].</td><td>main</td></tr>
+                  <tr data-node="output_guard" data-role="rules" data-shared="false" data-group="complaint"><td>11</td><td><code>output_guard</code></td><td>Grounding checks. On failure it sends the reasons back to <code>generate</code> for one revision.</td><td>rules (+ judge)</td></tr>
+                  <tr data-node="add_caveat" data-role="none" data-shared="false" data-group="complaint"><td>12</td><td><code>add_caveat</code></td><td>The retry failed too: keeps the draft and adds a caution banner listing the failed checks.</td><td>none</td></tr>
+                  <tr data-node="no_match" data-role="none" data-shared="false" data-group="complaint"><td>13</td><td><code>no_match</code></td><td>No policy cleared the relevance gate, so it says so instead of guessing.</td><td>none</td></tr>
+                  <tr class="nodes__group"><th colspan="4" scope="rowgroup">Lookup lane: answers the agent's own question about policy or past cases</th></tr>
+                  <tr data-node="lookup_retrieve_policies" data-role="reranker" data-shared="false" data-group="lookup"><td>14</td><td><code>lookup_retrieve_policies</code></td><td>The same policy search. Skipped when the question is only about cases.</td><td>embeddings, reranker</td></tr>
+                  <tr data-node="lookup_retrieve_cases" data-role="reranker" data-shared="false" data-group="lookup"><td>15</td><td><code>lookup_retrieve_cases</code></td><td>A wider pool (20, reranked to 8, gated at 0.50), because an agent may ask for a list.</td><td>embeddings, reranker</td></tr>
+                  <tr data-node="lookup_join_retrieval" data-role="none" data-shared="false" data-group="lookup"><td>16</td><td><code>lookup_join_retrieval</code></td><td>Reports no match only when both corpora come back empty.</td><td>none</td></tr>
+                  <tr data-node="lookup_generate" data-role="main" data-shared="false" data-group="lookup"><td>17</td><td><code>lookup_generate</code></td><td>A cited answer to the agent's question.</td><td>main</td></tr>
+                  <tr data-node="lookup_guard" data-role="rules" data-shared="false" data-group="lookup"><td>18</td><td><code>lookup_guard</code></td><td>The same checks, minus "must cite a policy". No retry.</td><td>rules (+ judge)</td></tr>
+                  <tr data-node="lookup_caveat" data-role="none" data-shared="false" data-group="lookup"><td>19</td><td><code>lookup_caveat</code></td><td>Adds a caution banner to an answer that failed its checks.</td><td>none</td></tr>
+                  <tr data-node="lookup_no_match" data-role="none" data-shared="false" data-group="lookup"><td>20</td><td><code>lookup_no_match</code></td><td>Nothing relevant in either corpus.</td><td>none</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </details>
+
+        <details class="graph" open>
+          <summary>Ticket graph, 10 nodes</summary>
+          <div class="graph__body">
+            <a class="graph__link" href="assets/graph-ticket.png"><img class="graph__img" src="assets/graph-ticket.png" width="707" height="901" loading="lazy"
+                 alt="The ticket graph as drawn by LangGraph: input guard, then classify ticket in parallel with analyze ticket, retrieval, find precedents, then draft reply and the output guard, or the no-match reply."></a>
+            <div class="table-wrap">
+              <table id="nodes-ticket" class="nodes">
+                <thead><tr><th scope="col">#</th><th scope="col">Node</th><th scope="col">What it does</th><th scope="col">Model</th></tr></thead>
+                <tbody>
+                  <tr data-node="input_guard" data-role="rules" data-shared="true" data-group="ticket"><td>1</td><td><code>input_guard</code></td><td>Shared with the chat graph. Every later node sees only masked text.</td><td>rules (+ cheap)</td></tr>
+                  <tr data-node="classify_ticket" data-role="cheap" data-shared="false" data-group="ticket"><td>2</td><td><code>classify_ticket</code></td><td>Ranks all 12 departments with normalised scores, suggests a severity, and extracts the category and identifiers such as order and invoice numbers.</td><td>cheap</td></tr>
+                  <tr data-node="analyze_ticket" data-role="cheap" data-shared="false" data-group="ticket"><td>3</td><td><code>analyze_ticket</code></td><td>Policy-worded rewrites and risk flags: legal, safety, recall, vulnerable, above authority.</td><td>cheap</td></tr>
+                  <tr data-node="retrieve_policies" data-role="reranker" data-shared="true" data-group="ticket"><td>4</td><td><code>retrieve_policies</code></td><td>Shared with the chat graph.</td><td>embeddings, reranker</td></tr>
+                  <tr data-node="retrieve_cases" data-role="reranker" data-shared="true" data-group="ticket"><td>5</td><td><code>retrieve_cases</code></td><td>Shared with the chat graph.</td><td>embeddings, reranker</td></tr>
+                  <tr data-node="join_retrieval" data-role="none" data-shared="true" data-group="ticket"><td>6</td><td><code>join_retrieval</code></td><td>Shared with the chat graph.</td><td>none</td></tr>
+                  <tr data-node="find_precedents" data-role="none" data-shared="false" data-group="ticket"><td>7</td><td><code>find_precedents</code></td><td>Takes the retrieved past cases that carry a department's answer. Those whose rerank score is 0.70 or more become citable guidance. It reuses <code>retrieve_cases</code>' scores, so there's no second rerank.</td><td>none</td></tr>
+                  <tr data-node="draft_reply" data-role="main" data-shared="false" data-group="ticket"><td>8</td><td><code>draft_reply</code></td><td>The customer reply. Department guidance is cited first as [1], then precedents, policies and cases.</td><td>main</td></tr>
+                  <tr data-node="ticket_output_guard" data-role="rules" data-shared="false" data-group="ticket"><td>9</td><td><code>ticket_output_guard</code></td><td>The same grounding checks, worded for a customer reply. The figures check also accepts numbers the customer gave. One retry.</td><td>rules (+ judge)</td></tr>
+                  <tr data-node="ticket_no_match" data-role="none" data-shared="false" data-group="ticket"><td>10</td><td><code>ticket_no_match</code></td><td>Nothing to draft from: writes a holding reply with the ticket reference and no promises.</td><td>none</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </details>
+      </div>
     </section>
 
     <section id="workflows" class="section">
