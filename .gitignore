@@ -24,3 +24,10 @@ BACKEND_REQUIREMENTS.md
 
 # Machine-specific root certificates for TLS-intercepting antivirus (see backend/docker-compose.yml)
 backend/certs/
+
+# Showcase page tooling (showcase/)
+showcase/node_modules/
+showcase/recording/out/
+showcase/test-results/
+showcase/playwright-report/
+.playwright-mcp/

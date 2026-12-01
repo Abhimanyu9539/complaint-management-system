@@ -1,0 +1,20 @@
+{
+  "name": "resolvr-showcase",
+  "private": true,
+  "type": "module",
+  "description": "The Resolvr project page (site/), its checks (tests/) and the demo recording tooling (recording/).",
+  "scripts": {
+    "test": "playwright test",
+    "serve": "python -m http.server 4173 --directory site",
+    "record": "node recording/record.mjs",
+    "post": "node recording/postprocess.mjs",
+    "shots": "node recording/screenshots.mjs"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.65.2",
+    "ffmpeg-static": "^5.3.0"
+  },
+  "allowScripts": {
+    "ffmpeg-static@5.3.0": true
+  }
+}
