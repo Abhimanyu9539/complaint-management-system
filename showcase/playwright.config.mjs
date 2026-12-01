@@ -4,6 +4,8 @@ import { defineConfig } from '@playwright/test';
 export default defineConfig({
   testDir: './tests',
   fullyParallel: true,
+  // Python's file server and the font fetches stall under 8 parallel browsers on this machine.
+  workers: 2,
   reporter: [['list']],
   use: { baseURL: 'http://localhost:4173', browserName: 'chromium' },
   webServer: {
