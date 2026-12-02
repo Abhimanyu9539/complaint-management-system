@@ -8,11 +8,13 @@
   <meta property="og:type" content="website">
   <meta property="og:title" content="Resolvr — LLM-powered complaint management system">
   <meta property="og:description" content="Two LangGraph agents, hybrid RAG, guardrails, human review and a knowledge flywheel, measured with LLM-judged evals.">
-  <meta property="og:image" content="assets/og.png">
+  <meta property="og:url" content="https://abhimanyu9539.github.io/complaint-management-system/">
+  <meta property="og:image" content="https://abhimanyu9539.github.io/complaint-management-system/assets/og.png">
   <meta name="twitter:card" content="summary_large_image">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,500;9..144,600&family=Inter:wght@400;500;600&display=swap">
+  <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
@@ -129,8 +131,18 @@
       </dl>
     </section>
 
-    <section id="demo" class="section">
-      <h2>The demo</h2>
+    <section id="demo" class="section demo" aria-labelledby="demo-title">
+      <h2 id="demo-title">The demo</h2>
+      <p class="section__lede">The real app, end to end: a complaint comes in, the agent sends one reply and
+        escalates another, asks the chat assistant, checks the metrics, and the nightly job turns a sent
+        reply into a case the assistant can cite.</p>
+      <figure class="demo__frame">
+        <video id="demo-video" controls preload="metadata" poster="assets/demo-poster.jpg" playsinline>
+          <source src="assets/demo.mp4" type="video/mp4">
+        </video>
+        <figcaption class="demo__note">No narration; captions explain each step. Model waits are sped up
+          where marked. <a href="assets/demo.mp4">Download the demo (MP4)</a></figcaption>
+      </figure>
     </section>
 
     <section id="what" class="section" aria-labelledby="what-title">
@@ -816,5 +828,6 @@
   </footer>
 
   <script type="module" src="explorer.js"></script>
+  <script type="module" src="media.js"></script>
 </body>
 </html>

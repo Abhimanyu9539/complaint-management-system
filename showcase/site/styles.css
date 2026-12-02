@@ -344,6 +344,19 @@ code.node { font-size: 0.86em; }
 }
 .evidence__note { order: 3; margin: 2px 0 0; font-size: 0.8rem; color: var(--text-faint); }
 
+/* --- Demo --- */
+.demo__frame { margin: 0; }
+.demo__frame video {
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 10;
+  border-radius: 14px;
+  border: 1px solid var(--border-strong);
+  background: var(--text);
+  box-shadow: 0 30px 60px -40px rgb(16 35 26 / 0.45);
+}
+.demo__note { margin-top: 12px; font-size: 0.88rem; color: var(--text-faint); }
+
 /* --- What it does: a real sequence, so the steps are numbered --- */
 .steps {
   list-style: none;
