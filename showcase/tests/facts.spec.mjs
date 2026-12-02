@@ -41,3 +41,23 @@ test('node tables match the code', async ({ page }) => {
   const code = readTree(path.join(REPO, 'backend/src/cms/rag'));
   for (const n of names) expect(code, `${n} not in backend/src/cms/rag`).toMatch(new RegExp(String.raw`\b${n}\b`));
 });
+
+test('sections carry their required content', async ({ page }) => {
+  await page.goto('/');
+  await expect(page.locator('#workflows article.workflow')).toHaveCount(6);
+  const decisions = await page.locator('#decisions .card').count();
+  expect(decisions).toBeGreaterThanOrEqual(6);
+  expect(decisions).toBeLessThanOrEqual(8);
+  await expect(page.locator('#llmops [data-fact]')).not.toHaveCount(0);
+  await expect(page.locator('#llmops .tag')).not.toHaveCount(0); // version/model/date labels
+  await expect(page.locator('#about a[href="https://www.linkedin.com/in/abhimanyu-dasarwar/"]')).toHaveCount(1);
+  await expect(page.locator('a[href="https://github.com/Abhimanyu9539/complaint-management-system"]').first()).toBeVisible();
+  await expect(page.locator('#about img')).toHaveCount(0); // no photo
+});
+
+test('no real email addresses on the page', async ({ page }) => {
+  await page.goto('/');
+  const html = await page.evaluate(() => document.documentElement.outerHTML);
+  // A domain needs letter-only labels at the end, so font URLs such as "wght@9..144" don't count.
+  for (const m of html.matchAll(/[\w.+-]+@[a-z0-9-]+(?:\.[a-z0-9-]+)*\.[a-z]{2,}\b/gi)) expect(m[0]).toMatch(/@example\.com$/);
+});

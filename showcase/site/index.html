@@ -361,24 +361,453 @@
       </div>
     </section>
 
-    <section id="workflows" class="section">
-      <h2>Workflows</h2>
+    <section id="workflows" class="section" aria-labelledby="workflows-title">
+      <h2 id="workflows-title">Workflows</h2>
+      <p class="section__lede">Six paths through the system, each as it runs in the app. The clips are cut
+        from the demo recording.</p>
+
+      <article class="workflow" id="wf-intake" aria-labelledby="wf-intake-title">
+        <figure class="clip">
+          <video muted loop playsinline preload="none" poster="assets/clips/intake.jpg" aria-label="A complaint submitted on the web form, then drafted in the workbench">
+            <source src="assets/clips/intake.mp4" type="video/mp4">
+          </video>
+        </figure>
+        <div class="workflow__text">
+          <h3 id="wf-intake-title">Intake and triage</h3>
+          <ol class="workflow__steps">
+            <li>A customer submits the web form, or an email arrives. The API saves the ticket and runs
+              the ticket graph in the background.</li>
+            <li><code>input_guard</code> masks personal data and credentials. Every later node sees masked
+              text only.</li>
+            <li><code>classify_ticket</code> ranks the 12 departments while <code>analyze_ticket</code>
+              writes policy-worded rewrites and flags risks. They run as parallel branches, so a failure
+              in one never loses the other.</li>
+            <li>Policies and past cases are retrieved in parallel. <code>find_precedents</code> offers an
+              earlier department answer when a past case is close enough.</li>
+            <li><code>draft_reply</code> writes the reply with [n] citations, and
+              <code>ticket_output_guard</code> checks it, asking for one revision if a check fails.</li>
+            <li>The review gate marks the ticket drafted or needs review, with its reasons in plain words.
+              Each node's timing and every model call are saved on the run.</li>
+          </ol>
+        </div>
+      </article>
+
+      <article class="workflow" id="wf-review-send" aria-labelledby="wf-review-send-title">
+        <figure class="clip">
+          <video muted loop playsinline preload="none" poster="assets/clips/review-send.jpg" aria-label="An agent edits a draft and sends it; the reply arrives in the mail catcher">
+            <source src="assets/clips/review-send.mp4" type="video/mp4">
+          </video>
+        </figure>
+        <div class="workflow__text">
+          <h3 id="wf-review-send-title">Review and send</h3>
+          <ol class="workflow__steps">
+            <li>The agent opens the ticket: the draft, the predicted department with its confidence and
+              runner-up, the cited policies and cases with their scores, and any review reasons.</li>
+            <li>A draft needs review when department confidence is below 60%, no policy matched, it failed
+              its checks twice, a risk was flagged, the severity is critical, or it relies on an earlier
+              department answer.</li>
+            <li>The agent edits and sends. The reply goes out over SMTP with [T-n] in the subject and the
+              citation markers removed. The edit is recorded as feedback and the ticket is resolved.</li>
+            <li>Or the agent discards the draft with a reason, which is recorded too.</li>
+          </ol>
+        </div>
+      </article>
+
+      <article class="workflow" id="wf-escalation" aria-labelledby="wf-escalation-title">
+        <figure class="clip">
+          <video muted loop playsinline preload="none" poster="assets/clips/escalation.jpg" aria-label="An agent escalates a safety complaint and the redraft cites the department's answer">
+            <source src="assets/clips/escalation.mp4" type="video/mp4">
+          </video>
+        </figure>
+        <div class="workflow__text">
+          <h3 id="wf-escalation-title">Escalation to a department</h3>
+          <ol class="workflow__steps">
+            <li>The agent picks a department. The model drafts a question for it from the masked complaint,
+              the current draft and the review reasons.</li>
+            <li>The agent edits the question and escalates. It's emailed to the department with [T-n] in
+              the subject. The email goes first, so a failed send changes nothing.</li>
+            <li>The department answers by email, matched by its [T-n] tag, or the agent pastes the answer
+              into the workbench.</li>
+            <li>The ticket graph runs again with the answer as source [1]. The redraft cites it, and the
+              ticket moves to "department responded".</li>
+          </ol>
+        </div>
+      </article>
+
+      <article class="workflow" id="wf-flywheel" aria-labelledby="wf-flywheel-title">
+        <figure class="clip">
+          <video muted loop playsinline preload="none" poster="assets/clips/flywheel.jpg" aria-label="The Airflow mint job runs and the chat assistant then cites the new case">
+            <source src="assets/clips/flywheel.mp4" type="video/mp4">
+          </video>
+        </figure>
+        <div class="workflow__text">
+          <h3 id="wf-flywheel-title">The knowledge flywheel</h3>
+          <ol class="workflow__steps">
+            <li>At 01:00 IST an Airflow job lists the tickets resolved the day before and sends them to
+              the API one at a time.</li>
+            <li>The model summarises each resolution. A summary that states a figure the sources don't
+              contain is rejected, and the sent reply is used instead.</li>
+            <li>Names, contact details, IDs, and order and invoice numbers are scrubbed.</li>
+            <li>A duplicate check runs hybrid search and a rerank, then asks an LLM judge whether a close
+              match is the same complaint with the same resolution. Near-copies are skipped.</li>
+            <li>The case is indexed. The next similar complaint retrieves it, and
+              <code>find_precedents</code> can cite the department's answer from it.</li>
+          </ol>
+        </div>
+      </article>
+
+      <article class="workflow" id="wf-chat" aria-labelledby="wf-chat-title">
+        <figure class="clip">
+          <video muted loop playsinline preload="none" poster="assets/clips/chat.jpg" aria-label="The agent asks the chat assistant a policy question and a follow-up">
+            <source src="assets/clips/chat.mp4" type="video/mp4">
+          </video>
+        </figure>
+        <div class="workflow__text">
+          <h3 id="wf-chat-title">The agent's chat assistant</h3>
+          <ol class="workflow__steps">
+            <li>The agent asks a question. <code>input_guard</code> masks it, and
+              <code>analyze_query</code> picks a lane. Mid-conversation it also rewrites a follow-up into a
+              standalone question, in the same model call.</li>
+            <li>The complaint lane helps with a customer's complaint. The lookup lane answers questions
+              about policy or past cases from a wider pool, because an agent may ask for a list.</li>
+            <li>Answers stream over SSE as tokens, then citations. If the guard asks for a revision, a
+              reset event tells the browser to drop the first draft.</li>
+            <li>Memory is the last 6 turns word for word plus a running summary. The guards never see the
+              conversation, so a claim from an old answer can't slip past a check.</li>
+          </ol>
+        </div>
+      </article>
+
+      <article class="workflow workflow--diagram" id="wf-inbound" aria-labelledby="wf-inbound-title">
+        <figure class="flow">
+          <svg viewBox="0 0 560 330" role="img" aria-labelledby="inbound-title inbound-desc">
+            <title id="inbound-title">Inbound email</title>
+            <desc id="inbound-desc">n8n reads the support inbox and posts each email to the API. A reply
+              with a ticket tag is matched to its ticket. A new email is screened by rules and then a model
+              check; a customer's email opens a ticket and anything else is stored as ignored.</desc>
+            <defs>
+              <marker id="arrow-in" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+                <path d="M0 0 L10 5 L0 10 z" fill="#0b6e4b"/>
+              </marker>
+            </defs>
+            <g class="sd-box"><rect x="10" y="20" width="150" height="54" rx="10"/>
+              <text x="26" y="45" class="sd-title">Support inbox</text>
+              <text x="26" y="64" class="sd-sub">IMAP</text></g>
+            <g class="sd-box"><rect x="205" y="20" width="150" height="54" rx="10"/>
+              <text x="221" y="45" class="sd-title">n8n</text>
+              <text x="221" y="64" class="sd-sub">plumbing only</text></g>
+            <g class="sd-box sd-box--strong"><rect x="400" y="20" width="150" height="54" rx="10"/>
+              <text x="416" y="45" class="sd-title">/emails/inbound</text>
+              <text x="416" y="64" class="sd-sub">shared secret</text></g>
+            <g class="sd-box sd-box--accent"><rect x="400" y="120" width="150" height="54" rx="10"/>
+              <text x="416" y="145" class="sd-title">[T-n] in subject?</text>
+              <text x="416" y="164" class="sd-sub">deduped first</text></g>
+            <g class="sd-box"><rect x="400" y="236" width="150" height="74" rx="10"/>
+              <text x="416" y="260" class="sd-title">Match the ticket</text>
+              <text x="416" y="280" class="sd-sub">dept answer, or the</text>
+              <text x="416" y="298" class="sd-sub">customer reopens it</text></g>
+            <g class="sd-box"><rect x="205" y="120" width="150" height="74" rx="10"/>
+              <text x="221" y="144" class="sd-title">Screen</text>
+              <text x="221" y="164" class="sd-sub">sender rules, then</text>
+              <text x="221" y="182" class="sd-sub">a model check</text></g>
+            <g class="sd-box"><rect x="10" y="120" width="150" height="54" rx="10"/>
+              <text x="26" y="145" class="sd-title">New ticket</text>
+              <text x="26" y="164" class="sd-sub">a customer wrote</text></g>
+            <g class="sd-box sd-box--quiet"><rect x="10" y="236" width="150" height="54" rx="10"/>
+              <text x="26" y="261" class="sd-title">Ignored</text>
+              <text x="26" y="280" class="sd-sub">stored with a reason</text></g>
+            <g class="sd-edge">
+              <path d="M160 47 H205" marker-end="url(#arrow-in)"/>
+              <path d="M355 47 H400" marker-end="url(#arrow-in)"/>
+              <path d="M475 74 V120" marker-end="url(#arrow-in)"/>
+              <path d="M475 174 V236" marker-end="url(#arrow-in)"/>
+              <path d="M400 147 H355" marker-end="url(#arrow-in)"/>
+              <path d="M205 147 H160" marker-end="url(#arrow-in)"/>
+              <path d="M280 194 V263 H160" marker-end="url(#arrow-in)"/>
+            </g>
+            <text x="482" y="212" class="sd-sub">yes</text>
+            <text x="366" y="140" class="sd-sub">no</text>
+          </svg>
+        </figure>
+        <div class="workflow__text">
+          <h3 id="wf-inbound-title">Inbound email</h3>
+          <ol class="workflow__steps">
+            <li>n8n's IMAP trigger posts each email to the API with a shared-secret header. All routing
+              lives in the API, where it's unit-tested.</li>
+            <li>A reply with [T-n] in the subject is matched to its ticket. A department's answer redrafts
+              the reply; a customer writing after resolution reopens the ticket for review.</li>
+            <li>A new email opens a ticket only if a customer wrote it. Sender and header rules go first
+              (no-reply senders, bulk mail), then a cheap-model check on the masked text, which fails
+              open.</li>
+            <li>Dropped mail is stored as ignored, with its reason.</li>
+          </ol>
+        </div>
+      </article>
     </section>
 
-    <section id="engineering" class="section">
-      <h2>Engineering</h2>
+    <section id="engineering" class="section" aria-labelledby="engineering-title">
+      <h2 id="engineering-title">Engineering</h2>
+      <p class="section__lede">The parts that decide whether a draft can be trusted: what it's built from,
+        what checks it, and what keeps personal data out of it.</p>
+
+      <div class="eng">
+        <article class="eng__feature">
+          <h3>Hybrid retrieval, tuned against the evals</h3>
+          <p>Every search combines a dense vector (<code>text-embedding-3-small</code>) with a BM25 sparse
+            vector computed locally, fused by Qdrant with RRF. The dense vector carries meaning; the
+            sparse one keeps the order numbers, error codes and model names that embeddings blur.</p>
+          <pre class="pipeline" aria-label="The policy retrieval path"><code>complaint
+  ├─ analyze: original wording + up to 3 policy-worded rewrites
+  ├─ hybrid search per query, <span data-fact="k-per-query" data-source="README.md" data-evidence="k=20 each">k=20 each</span>, in parallel
+  ├─ merge and dedup by chunk
+  ├─ one rerank of the union against the original wording
+  ├─ keep the <span data-fact="top-n" data-source="README.md" data-evidence="keep the top 12">top 12</span>
+  └─ relevance gate: best score &lt; 0.50 → no match, no draft</code></pre>
+          <p>The context builder numbers each chunk [n] within a
+            <span data-fact="context-budget" data-source="README.md" data-evidence="4,000-token budget">4,000-token budget</span>
+            and stops before a chunk that would overflow, rather than cutting a clause in half. Only the
+            citations a draft used go back to the UI.</p>
+        </article>
+
+        <article class="eng__item">
+          <h3>Checks that send a draft back</h3>
+          <ul class="eng__list">
+            <li><strong>Citations valid:</strong> no uncited drafts, no markers for sources never offered.</li>
+            <li><strong>Numbers in sources:</strong> no invented amounts, percentages or time windows.</li>
+            <li><strong>Policy cited:</strong> a remedy needs a policy or a department's answer behind it,
+              not a past case alone.</li>
+            <li><strong>Personal data:</strong> Presidio runs on the draft too.</li>
+          </ul>
+          <p>Each failure is written as an instruction. The drafter gets its previous draft and that
+            feedback, and revises once. A check that errors counts as a failure, so nothing passes
+            unchecked. Optional NeMo rails add input and fact checks.</p>
+        </article>
+
+        <article class="eng__item">
+          <h3>Personal data never reaches a model</h3>
+          <p>Presidio, with added recognisers for Aadhaar and PAN, masks personal data. Credentials such
+            as OTPs, UPI PINs and CVVs are masked too. This runs before any model, log line or chat history
+            sees the text, and the guard fails closed.</p>
+        </article>
+
+        <article class="eng__item">
+          <h3>Prompts are versioned files</h3>
+          <p>Each prompt lives at <code>templates/&lt;name&gt;/&lt;version&gt;/</code> as a system and a
+            human file, and a setting pins the version in use. A prompt change is a file edit that can be
+            compared in the evals before it ships.</p>
+        </article>
+
+        <article class="eng__item">
+          <h3>Models routed by role</h3>
+          <p>Main, cheap, judge, embeddings and reranker are separate roles, each swappable with one
+            environment variable. Every call goes through OpenRouter via LangChain, so LangSmith traces
+            all of them.</p>
+        </article>
+
+        <article class="eng__item">
+          <h3>Ingestion that can be re-run</h3>
+          <p>Policies are split on headings into ~800-token chunks with their heading breadcrumb; each
+            case is one chunk, in its own collection. Content hashes skip unchanged documents, point IDs
+            are deterministic, and Postgres is written before Qdrant, so a crash can't leave chunks the
+            database doesn't know about.</p>
+        </article>
+
+        <article class="eng__item">
+          <h3>Sign-in and roles</h3>
+          <p>Agents sign in with Supabase Auth, by email and password or Google. The API verifies each
+            token against the project's public keys, roles come from the profile, and Postgres row-level
+            security backs it up. Public sign-up stays off, so only accounts an admin creates get in.</p>
+        </article>
+      </div>
     </section>
 
-    <section id="llmops" class="section">
-      <h2>LLMOps</h2>
+    <section id="llmops" class="section" aria-labelledby="llmops-title">
+      <h2 id="llmops-title">LLMOps</h2>
+      <p class="section__lede">Measured with LLM-judged evals, traced node by node, and watched with
+        metrics and alert rules. Each number below names the run it comes from.</p>
+
+      <h3 class="llmops__sub">Evals</h3>
+      <p>deepeval suites with an LLM judge over 5 golden datasets: 30 policy questions, 30 case questions,
+        30 tickets, 12 lookups and 7 precedent complaints. Eval runs make paid judge calls, so they're
+        kept out of the normal test suite.</p>
+
+      <div class="table-wrap">
+        <table class="results">
+          <thead><tr><th scope="col">What</th><th scope="col">Result</th><th scope="col">Run</th></tr></thead>
+          <tbody>
+            <tr>
+              <th scope="row">Policy retrieval, production path (top 12)</th>
+              <td>recall <span data-fact="recall-luna" data-source="backend/evals/README.md" data-evidence="0.933, 0.955">0.933 and 0.955</span>,
+                precision <span data-fact="precision-luna" data-source="backend/evals/README.md" data-evidence="0.847, 0.830">0.847 and 0.830</span></td>
+              <td><span class="tag">2 runs, gpt-6-luna for the rewrites, judge gpt-5.4-mini. The September gpt-5.4-mini baseline: recall
+                <span data-fact="recall-mini" data-source="backend/evals/README.md" data-evidence="0.912 (0.882–0.935)">0.912 (0.882–0.935)</span> over 7 runs.</span></td>
+            </tr>
+            <tr>
+              <th scope="row">Agent-facing draft</th>
+              <td>faithfulness <span data-fact="generate-faith" data-source="backend/evals/README.md" data-evidence="0.989 (0.985–0.995)">0.989 (0.985–0.995)</span>,
+                correctness <span data-fact="generate-correct" data-source="backend/evals/README.md" data-evidence="0.726 (0.717–0.737)">0.726 (0.717–0.737)</span></td>
+              <td><span class="tag">generate v1, gpt-5.4-mini, judge gpt-5.4-mini, 3 runs, September 2026</span></td>
+            </tr>
+            <tr>
+              <th scope="row">Department routing, 12 departments</th>
+              <td>top 1 <span data-fact="routing-luna" data-source="backend/evals/README.md" data-evidence="27/30 / 30/30">27/30</span>, top 2 30/30</td>
+              <td><span class="tag">classify_ticket v2, gpt-6-luna, 30 tickets, 2026-10-03</span></td>
+            </tr>
+            <tr>
+              <th scope="row">Customer reply, ticket graph</th>
+              <td>faithfulness <span data-fact="reply-faith-luna" data-source="backend/evals/README.md" data-evidence="0.95, 0.98 (29, 30 pass)">0.95 and 0.98</span>,
+                correctness <span data-fact="reply-correct-luna" data-source="backend/evals/README.md" data-evidence="0.76, 0.74 (26, 27 pass)">0.76 and 0.74</span></td>
+              <td><span class="tag">customer_reply v2, gpt-6-luna, judge gpt-5.4-mini, 2 runs, 2026-10-03</span></td>
+            </tr>
+            <tr>
+              <th scope="row">Precedents off, then on</th>
+              <td>correctness <span data-fact="prec-before" data-source="backend/evals/README.md" data-evidence="0.60, 2/7 pass">0.60</span>
+                to <span data-fact="prec-after" data-source="backend/evals/README.md" data-evidence="0.70, 5/7 pass">0.70</span>
+                (2/7 to 5/7 pass); faithfulness 0.97 to <span data-fact="prec-faith" data-source="backend/evals/README.md" data-evidence="0.83, 5/7 pass">0.83</span></td>
+              <td><span class="tag">customer_reply v3, gpt-6-luna drafting and judging, 7 goldens, 2026-10-03</span></td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="findings">
+        <div class="finding">
+          <h4>What failed, and what I changed</h4>
+          <p>The agent-facing draft scored about 0.73 on correctness while faithfulness stayed near 1.0.
+            The four failing goldens fail the same way: the draft offers a remedy where policy says to stop
+            and hand off. A burn injury got a refund and a replacement when only Legal decides. That isn't
+            hallucination, it's precedence: the context holds both the remedy and the override, and the
+            draft blended them.</p>
+          <p>The fix is a precedence rule in the prompt: when a source routes the case elsewhere (safety,
+            injury, legal, fraud), no remedy is offered at all. It shipped on 2026-10-01 in
+            <code>generate</code> v5 and <code>customer_reply</code> v4, together with risk flags that
+            send those tickets to review. It hasn't been re-scored yet.</p>
+        </div>
+        <div class="finding">
+          <h4>Reading a drop correctly</h4>
+          <p>Turning precedents on cost faithfulness, 0.97 to 0.83. The drafts weren't worse: the judge
+            read the earlier case's answer as being about the new complaint, and marked down "two charges"
+            because the old case had three. The threshold for offering a precedent sits in a measured gap:
+            the intended case scored
+            <span data-fact="prec-gap-right" data-source="backend/evals/README.md" data-evidence="0.840–0.961">0.840–0.961</span>,
+            the best wrong case <span data-fact="prec-gap-wrong" data-source="backend/evals/README.md" data-evidence="0.441">0.441</span>.</p>
+          <p>Judge variance is about <span data-fact="judge-variance" data-source="backend/evals/README.md" data-evidence="Judge variance is ±0.05 at n=30">±0.05 at 30 goldens</span>,
+            so single runs are read as ranges, not points.</p>
+        </div>
+      </div>
+
+      <div class="ops">
+        <figure class="ops__shot">
+          <img src="assets/shots/langsmith-trace.png" width="1600" height="1000" loading="lazy"
+               alt="A LangSmith trace of one ticket run, with a span for each ticket graph node.">
+          <figcaption><strong>Tracing.</strong> Every node is a LangSmith span under a
+            <code>ticket_run</code> or <code>chat_turn</code> root.</figcaption>
+        </figure>
+        <figure class="ops__shot">
+          <img src="assets/shots/activity.png" width="1600" height="1000" loading="lazy"
+               alt="The admin Activity page listing ticket graph runs with per-node latency, tokens and cost.">
+          <figcaption><strong>Cost and latency.</strong> Each ticket run's model calls (node, model,
+            tokens, cost) and per-node timings are saved on the run and shown to admins.</figcaption>
+        </figure>
+        <figure class="ops__shot">
+          <img src="assets/shots/prometheus-alerts.png" width="1600" height="1000" loading="lazy"
+               alt="Prometheus alert rules for the API, including the daily LLM budget.">
+          <figcaption><strong>Metrics and alerts.</strong> <code>/metrics</code> exports the status
+            funnel, graph latency, guard results, and LLM tokens and cost. Alert rules cover the daily LLM
+            budget.</figcaption>
+        </figure>
+      </div>
+
+      <ul class="ops__list">
+        <li>JSON logs tagged with the request, ticket and run IDs; every response carries
+          <code>X-Request-ID</code>.</li>
+        <li><code>/health/live</code> and <code>/health/ready</code>, which returns 503 while Supabase or
+          Qdrant is down.</li>
+        <li>A Docker image with runtime dependencies only and the models baked in.</li>
+        <li>65 test files and <span data-fact="migrations" data-source="README.md" data-evidence="27 migrations">27 migrations</span>.</li>
+      </ul>
     </section>
 
-    <section id="decisions" class="section">
-      <h2>Decisions and trade-offs</h2>
+    <section id="decisions" class="section" aria-labelledby="decisions-title">
+      <h2 id="decisions-title">Decisions and trade-offs</h2>
+      <p class="section__lede">What I chose, what I chose it over, and why.</p>
+      <div class="decisions">
+        <article class="card">
+          <h3>A separate ticket graph, not a third chat lane</h3>
+          <p>Folding tickets into the chat graph would have added branches to its router and half-empty
+            state, and every ticket change would have meant re-running the chat evals. The two graphs share
+            nodes instead of a graph.</p>
+        </article>
+        <article class="card">
+          <h3>The review gate is a function, not a model</h3>
+          <p>Its reasons have to be predictable, and the agent reads them as written. A model judging
+            "needs review" would be one more thing to evaluate and one more thing that can drift.</p>
+        </article>
+        <article class="card">
+          <h3>A department's answer becomes source [1]</h3>
+          <p>Passed as a citable source rather than a note to the drafter, the answer satisfies the
+            citation and policy checks, and the fact check can see it.</p>
+        </article>
+        <article class="card">
+          <h3>A precedent threshold set from logged scores</h3>
+          <p>0.70 sits in the gap the eval measured between the intended case and the best wrong one. A
+            precedent the draft cites still adds a review reason, so a person checks it applies.</p>
+        </article>
+        <article class="card">
+          <h3>Mint cases nightly in Airflow, not on send</h3>
+          <p>Minting on send ran as a background task that was lost on restart, minted tickets the customer
+            soon reopened, and filled the corpus with near-copies. The nightly batch can be re-run for any
+            day, mints only tickets still resolved a day later, and asks a duplicate judge first.</p>
+        </article>
+        <article class="card">
+          <h3>Chat memory as a summary plus 6 turns, not a memory library</h3>
+          <p>langmem was stale and pulled in dependencies. Long-term memory stores would hold a second copy
+            of customer data that a model extracted, which makes deletion requests harder. Customer facts
+            already live in the ticket.</p>
+        </article>
+        <article class="card">
+          <h3>Guards don't see the conversation</h3>
+          <p>If they did, a policy claim from an earlier answer would count as evidence and pass unchecked.
+            Each answer is grounded in what was retrieved for it.</p>
+        </article>
+        <article class="card">
+          <h3>n8n and Airflow are plumbing only</h3>
+          <p>They move messages and trigger jobs. Every decision lives in the API, where it's unit-tested,
+            and Postgres stays the source of truth with Qdrant rebuildable from it.</p>
+        </article>
+      </div>
     </section>
 
-    <section id="about" class="section">
-      <h2>About</h2>
+    <section id="about" class="section" aria-labelledby="about-title">
+      <h2 id="about-title">About</h2>
+      <div class="about">
+        <div class="about__me">
+          <p class="about__name">Abhimanyu Dasarwar</p>
+          <p class="about__role">AI / LLM engineer</p>
+          <p data-placeholder="bio">[Bio — to be supplied]</p>
+          <ul class="about__links">
+            <li><a href="https://github.com/Abhimanyu9539/complaint-management-system">The code on GitHub</a></li>
+            <li><a href="https://www.linkedin.com/in/abhimanyu-dasarwar/">LinkedIn</a></li>
+            <li><a href="https://github.com/Abhimanyu9539/complaint-management-system#readme">The README, with setup steps</a></li>
+          </ul>
+        </div>
+        <div class="about__stack">
+          <h3>Built with</h3>
+          <dl class="stack">
+            <div><dt>Orchestration</dt><dd>LangGraph, LangChain</dd></div>
+            <div><dt>Models</dt><dd>OpenRouter (chat, embeddings, Voyage rerank), fastembed (BM25)</dd></div>
+            <div><dt>Vector store</dt><dd>Qdrant, hybrid dense and sparse</dd></div>
+            <div><dt>Database and auth</dt><dd>Supabase: Postgres with RLS, Auth, Storage</dd></div>
+            <div><dt>Chat memory</dt><dd>MongoDB, as the LangGraph checkpointer</dd></div>
+            <div><dt>Guardrails</dt><dd>Guardrails AI, Microsoft Presidio, NeMo Guardrails</dd></div>
+            <div><dt>Evals and tracing</dt><dd>deepeval, LangSmith</dd></div>
+            <div><dt>Logs and metrics</dt><dd>JSON logs, Prometheus</dd></div>
+            <div><dt>API</dt><dd>FastAPI with SSE, Python 3.13, uv</dd></div>
+            <div><dt>Frontend</dt><dd>React 19, Vite, Tailwind v4</dd></div>
+            <div><dt>Email and jobs</dt><dd>SMTP out; n8n and IMAP in; Airflow</dd></div>
+          </dl>
+        </div>
+      </div>
     </section>
   </main>
 
