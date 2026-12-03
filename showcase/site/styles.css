@@ -14,6 +14,7 @@
   --text-faint: #5f7064;
   --accent: #0f8a5f;
   --accent-strong: #0b6e4b;
+  --accent-deep: #08573b;
   --accent-soft: #d9f0e4;
   --accent-text: #ffffff;
   --focus-ring: #0f8a5f;
@@ -154,8 +155,9 @@ img, svg, video { max-width: 100%; height: auto; }
   transition: background-color 120ms ease, border-color 120ms ease;
 }
 .btn:hover { background: var(--surface-2); color: var(--text); }
-.btn--primary { background: var(--accent); border-color: var(--accent); color: var(--accent-text); }
-.btn--primary:hover { background: var(--accent-strong); border-color: var(--accent-strong); color: var(--accent-text); }
+/* White on --accent is 4.4:1, under AA for this size; the stronger green is 6.4:1. */
+.btn--primary { background: var(--accent-strong); border-color: var(--accent-strong); color: var(--accent-text); }
+.btn--primary:hover { background: var(--accent-deep); border-color: var(--accent-deep); color: var(--accent-text); }
 .btn--quiet { border-color: transparent; background: transparent; color: var(--accent-strong); padding-inline: 8px; }
 .btn--quiet:hover { background: var(--accent-soft); }
 

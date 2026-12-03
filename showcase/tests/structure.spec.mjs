@@ -25,6 +25,23 @@ test.describe('with JavaScript off', () => {
   });
 });
 
+// WCAG AA needs 4.5:1 for text under 18.66 px bold or 24 px regular.
+test('filled buttons meet AA contrast', async ({ page }) => {
+  await page.goto('/');
+  const ratios = await page.$$eval('.btn--primary', (els) => els.map((el) => {
+    const rgb = (c) => c.match(/[\d.]+/g).slice(0, 3).map(Number);
+    const lum = (c) => {
+      const [r, g, b] = rgb(c).map((v) => (v / 255 <= 0.03928 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4));
+      return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    };
+    const style = getComputedStyle(el);
+    const [hi, lo] = [lum(style.color), lum(style.backgroundColor)].sort((a, b) => b - a);
+    return (hi + 0.05) / (lo + 0.05);
+  }));
+  expect(ratios.length).toBeGreaterThan(0);
+  for (const r of ratios) expect(r).toBeGreaterThanOrEqual(4.5);
+});
+
 test('relative asset paths only', async ({ page }) => {
   await page.goto('/');
   const abs = await page.$$eval('[src],[href],[poster]', (els) =>
