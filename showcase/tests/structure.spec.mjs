@@ -42,6 +42,12 @@ test('filled buttons meet AA contrast', async ({ page }) => {
   for (const r of ratios) expect(r).toBeGreaterThanOrEqual(4.5);
 });
 
+test('no placeholder text is left on the page', async ({ page }) => {
+  await page.goto('/');
+  await expect(page.locator('[data-placeholder]')).toHaveCount(0);
+  expect(await page.locator('main').innerText()).not.toMatch(/to be supplied|lorem ipsum|TODO/i);
+});
+
 test('relative asset paths only', async ({ page }) => {
   await page.goto('/');
   const abs = await page.$$eval('[src],[href],[poster]', (els) =>
