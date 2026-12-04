@@ -48,7 +48,8 @@ async function openWhenDrafted(ctx, ticket, waitCaption) {
   if (!page.url().startsWith(`${env.app}/`) || page.url().includes('/ticket') || page.url().includes('/chat')) {
     await page.goto(`${env.app}/`);
   }
-  const row = page.getByRole('button').filter({ hasText: new RegExp(`\\bT-${ticket.ticket_no}\\b`) });
+  // The row's text runs together ("…returnT-16Returns?…"), so match its reference span exactly.
+  const row = page.getByRole('button').filter({ has: page.getByText(`T-${ticket.ticket_no}`, { exact: true }) });
   await ctx.click(row);
   await ctx.caption(waitCaption, 600);
   await ctx.speed(() => page.getByRole('button', { name: 'Edit', exact: true }).waitFor({ timeout: MODEL_WAIT }));
@@ -204,7 +205,10 @@ export const scenes = [
       const { page, env, state } = ctx;
       await page.goto(`${env.app}/login`);
       await ctx.type(page.getByLabel('Email'), env.email);
-      await page.getByLabel('Password', { exact: true }).fill(env.password);
+      // The label reads "Password*" (a required mark), and the eye button is "Show password".
+      const password = page.getByLabel(/^Password/);
+      await ctx.click(password);
+      await password.fill(env.password);
       await ctx.click(page.getByRole('button', { name: 'Sign in', exact: true }));
       await page.waitForURL(`${env.app}/`);
       await openWhenDrafted(ctx, state.refund,
@@ -237,16 +241,21 @@ export const scenes = [
         const end = first.length <= 40 && /,\s*$/.test(first) ? first.length : 0;
         el.focus();
         el.setSelectionRange(0, end);
-        return end;
+        return { end, first: first.trim() };
       });
-      await page.keyboard.type(greeting ? 'Hi Rohan,' : 'Hi Rohan,\n\n', { delay: 60 });
+      const hello = greeting.first === 'Hi Rohan,' ? 'Hello Rohan,' : 'Hi Rohan,'; // always a real edit
+      await page.keyboard.type(greeting.end ? hello : `${hello}\n\n`, { delay: 60 });
       await ctx.hold(1200);
       await ctx.click(page.getByRole('button', { name: 'Done editing' }));
       await ctx.click(page.getByRole('button', { name: 'Send to customer' }));
       await ctx.hold(1500);
       await ctx.click(page.getByRole('button', { name: 'Send email' }));
-      await page.getByText('Sent to the customer').waitFor({ timeout: 60_000 });
-      await ctx.caption('Sent. The edit is saved as feedback, and the ticket is resolved.', 3000);
+      // The app's note reads "Sent to the customer · <accepted|edited>."
+      const sent = page.getByText(/^Sent to the customer/);
+      await sent.waitFor({ timeout: 60_000 });
+      const edited = /edited\.?$/.test((await sent.textContent()).trim());
+      await ctx.caption(edited ? 'Sent. The edit is saved as feedback, and the ticket is resolved.'
+        : 'Sent, and the ticket is resolved.', 3000);
       await ctx.caption('The customer gets the reply without the citation markers. A local mail catcher stands in for the inbox.', 600);
       await showEmail(ctx, `Re: ${REFUND.subject} [T-${state.refund.ticket_no}]`, state.refund);
       ctx.mark('clip-end', { name: 'review-send' });
@@ -266,7 +275,8 @@ export const scenes = [
 
       await ctx.caption('The agent escalates to Product Safety, and the model drafts the question.', 600);
       await ctx.click(page.getByRole('button', { name: 'Escalate' }));
-      await page.getByLabel('Department').selectOption({ label: 'Product Safety' });
+      // Exact: "Question for the department" is on screen too.
+      await page.getByLabel('Department', { exact: true }).selectOption({ label: 'Product Safety' });
       const question = page.getByLabel('Question for the department');
       await ctx.speed(() => page.waitForFunction(
         () => [...document.querySelectorAll('textarea')].some((t) => !t.disabled && t.value.trim().length > 40),

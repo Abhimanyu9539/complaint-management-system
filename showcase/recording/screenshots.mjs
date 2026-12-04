@@ -7,6 +7,7 @@ import ffmpegPath from 'ffmpeg-static';
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
+import { useShowcaseLook } from './look.mjs';
 
 const HERE = import.meta.dirname;
 const SHOTS = path.resolve(HERE, '../site/assets/shots');
@@ -33,11 +34,12 @@ function saveJpeg(png, name) {
 
 const browser = await chromium.launch();
 const context = await browser.newContext({ viewport: { width: 1280, height: 800 }, deviceScaleFactor: 2 });
+await useShowcaseLook(context, app);
 const page = await context.newPage();
 try {
   await page.goto(`${app}/login`);
   await page.getByLabel('Email').fill(email);
-  await page.getByLabel('Password', { exact: true }).fill(password);
+  await page.getByLabel(/^Password/).fill(password); // "Password*"; the eye button is "Show password"
   await page.getByRole('button', { name: 'Sign in', exact: true }).click();
   await page.waitForURL(`${app}/`);
 
