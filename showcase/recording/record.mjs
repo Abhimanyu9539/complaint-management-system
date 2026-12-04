@@ -8,7 +8,7 @@
 import { chromium } from '@playwright/test';
 import fs from 'node:fs';
 import path from 'node:path';
-import { scenes } from './storyline.mjs';
+import { prepare, scenes } from './storyline.mjs';
 
 const HERE = import.meta.dirname;
 const OUT = path.join(HERE, 'out');
@@ -39,6 +39,7 @@ fs.mkdirSync(FRAMES, { recursive: true });
 const browser = await chromium.launch({ headless: true, args: ['--force-device-scale-factor=1.5'] });
 const context = await browser.newContext({ viewport: { width: 1280, height: 800 }, deviceScaleFactor: 1.5 });
 await context.addInitScript({ path: path.join(HERE, 'overlay.js') });
+await prepare(context, env); // off camera, in a page of its own
 const page = await context.newPage();
 page.setDefaultTimeout(30_000);
 
