@@ -49,9 +49,16 @@ try {
   await page.screenshot({ path: path.join(SHOTS, 'activity.png') });
   saveJpeg(path.join(SHOTS, 'activity.png'), 'activity');
 
+  // A smaller viewport at the same 16:10, so four short rules don't sit in a mostly empty frame.
+  await page.setViewportSize({ width: 960, height: 600 });
   await page.goto('http://localhost:9090/alerts');
-  await page.waitForLoadState('networkidle');
-  await page.screenshot({ path: path.join(SHOTS, 'prometheus-alerts.png') });
+  // Prometheus's UI keeps polling and never goes network-idle: wait for a rule instead.
+  const budget = page.getByText('LlmDailyBudgetExceeded', { exact: true });
+  await budget.waitFor();
+  await budget.click(); // opens the rule's expression and summary
+  await page.getByText('above the $5 budget', { exact: false }).first().waitFor();
+  // The panel slides open; capture it finished, not mid-slide.
+  await page.screenshot({ path: path.join(SHOTS, 'prometheus-alerts.png'), animations: 'disabled' });
   saveJpeg(path.join(SHOTS, 'prometheus-alerts.png'), 'prometheus-alerts');
 } finally {
   await browser.close();
