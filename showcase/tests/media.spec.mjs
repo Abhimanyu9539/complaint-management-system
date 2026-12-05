@@ -21,7 +21,8 @@ test('every referenced asset loads', async ({ page, request }) => {
     (els) => els.map((e) => e.src || e.poster || e.href),
   );
   expect(urls.length).toBeGreaterThan(0);
-  for (const u of urls) expect((await request.get(u)).status(), u).toBe(200);
+  // HEAD: the status is the check, without pulling 13 MB of video through the file server.
+  for (const u of urls) expect((await request.head(u)).status(), u).toBe(200);
 });
 
 test('the demo video is an MP4 with a poster and a download link', async ({ page }) => {
