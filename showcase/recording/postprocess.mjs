@@ -6,7 +6,7 @@ import ffmpegPath from 'ffmpeg-static';
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
-import { clipRanges, frameDurations, mapTime, speedSegments } from './timeline.mjs';
+import { clipRanges, fillBlankFrames, frameDurations, mapTime, speedSegments } from './timeline.mjs';
 
 const HERE = import.meta.dirname;
 const OUT = path.join(HERE, 'out');
@@ -14,8 +14,12 @@ const ASSETS = path.resolve(HERE, '../site/assets');
 const MB = 2 ** 20;
 const DEMO_BUDGET = 25 * MB;
 const CLIP_BUDGET = 3 * MB;
+const FRAME_PX = 1200; // the recording's height in device pixels
+const BAR_PX = 78; // overlay.js's 52 px caption bar at the recording's 1.5 scale
+const BLANK_YMIN = 200; // pages measured 0–73 and blank frames 250–255 at quarter size
 
-const ff = (...args) => execFileSync(ffmpegPath, ['-hide_banner', '-loglevel', 'error', '-y', ...args], { stdio: 'inherit' });
+// Run in OUT, so a filter can name a file there without a drive letter's colon.
+const ff = (...args) => execFileSync(ffmpegPath, ['-hide_banner', '-loglevel', 'error', '-y', ...args], { stdio: 'inherit', cwd: OUT });
 const size = (f) => fs.statSync(f).size;
 const mb = (f) => `${(size(f) / MB).toFixed(2)} MB`;
 const posix = (f) => f.replaceAll('\\', '/');
@@ -23,9 +27,28 @@ const posix = (f) => f.replaceAll('\\', '/');
 const timeline = JSON.parse(fs.readFileSync(path.join(OUT, 'timeline.json'), 'utf8'));
 const segments = speedSegments(timeline.markers);
 
+/**
+ * The frames whose page area (above the caption bar) is blank: the white document between two
+ * pages, with or without the bar. Rendered pages always have dark text or controls; a blank one
+ * has no pixel darker than BLANK_YMIN. Decoded at a quarter size, which is fast and keeps text
+ * dark enough to tell apart.
+ */
+function blankFrames() {
+  // The crop is a share of the height, which -lowres has already divided by four.
+  ff('-lowres', '2', '-i', 'frames/%06d.jpg',
+    '-vf', `crop=iw:ih*${FRAME_PX - BAR_PX}/${FRAME_PX}:0:0,signalstats,metadata=mode=print:key=lavfi.signalstats.YMIN:file=page-ymin.txt`,
+    '-f', 'null', '-');
+  const ymin = [...fs.readFileSync(path.join(OUT, 'page-ymin.txt'), 'utf8').matchAll(/YMIN=(\d+)/g)].map((m) => Number(m[1]));
+  if (ymin.length !== timeline.frames.length) throw new Error(`Measured ${ymin.length} of ${timeline.frames.length} frames`);
+  return new Set(timeline.frames.filter((_, i) => ymin[i] >= BLANK_YMIN).map((f) => f.file));
+}
+
+const blank = blankFrames();
+console.log(`${blank.size} blank frames hold the frame before them`);
+
 // The concat demuxer shows each file for its duration; it ignores the last duration
 // unless the last file is listed once more.
-const frames = frameDurations(timeline.frames, timeline.end, segments);
+const frames = frameDurations(fillBlankFrames(timeline.frames, blank), timeline.end, segments);
 const list = frames.flatMap((f) => [`file '${posix(path.join(OUT, 'frames', f.file))}'`, `duration ${f.duration.toFixed(4)}`]);
 list.push(`file '${posix(path.join(OUT, 'frames', frames.at(-1).file))}'`);
 const concat = path.join(OUT, 'concat.txt');
@@ -53,7 +76,9 @@ for (const { name, start, end } of clipRanges(timeline.markers, segments)) {
     '-movflags', '+faststart', clip);
   encodeClip(28);
   if (size(clip) > CLIP_BUDGET) encodeClip(32);
-  ff('-i', clip, '-frames:v', '1', '-vf', 'scale=960:-2', '-q:v', '6', path.join(ASSETS, 'clips', `${name}.jpg`));
+  // The poster is the payoff a second before the end; a clip usually opens mid-navigation.
+  ff('-ss', Math.max(0, end - start - 1).toFixed(2), '-i', clip, '-frames:v', '1', '-vf', 'scale=960:-2', '-q:v', '6',
+    path.join(ASSETS, 'clips', `${name}.jpg`));
   console.log(`clips/${name}.mp4 ${mb(clip)}, ${(end - start).toFixed(0)} s`);
 }
 

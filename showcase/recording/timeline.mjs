@@ -61,3 +61,19 @@ export function clipRanges(markers, segments) {
   }
   return ranges;
 }
+
+/**
+ * Frames whose files are in `blank` (the white page between two documents, before the overlay
+ * paints) show the frame before them instead, or the first good frame at the very start.
+ * Times are unchanged, so the video keeps its length and every marker still lines up.
+ */
+export function fillBlankFrames(frames, blank) {
+  const firstGood = frames.find((f) => !blank.has(f.file));
+  if (!firstGood) return frames;
+  let last = firstGood.file;
+  return frames.map((f) => {
+    if (blank.has(f.file)) return { ...f, file: last };
+    last = f.file;
+    return f;
+  });
+}
