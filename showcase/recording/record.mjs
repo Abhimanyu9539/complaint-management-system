@@ -62,8 +62,8 @@ await cdp.send('Page.startScreencast', { format: 'jpeg', quality: 92, maxWidth: 
 // The caption lives in this process; a new document (a navigation, or Mailpit and friends)
 // gets the overlay from the init script, and this puts the current text back on it.
 let caption = '';
-let speeding = false;
-const paint = () => page.evaluate((t) => window.__showcase?.caption(t), caption + (speeding ? SPEED_NOTE : ''))
+let speedNote = '';
+const paint = () => page.evaluate((t) => window.__showcase?.caption(t), caption + speedNote)
   .catch(() => {}); // the page may be mid-navigation; the next load event repaints
 page.on('domcontentloaded', () => void paint());
 page.on('load', () => void paint());
@@ -86,15 +86,15 @@ const ctx = {
     await paint();
     await page.waitForTimeout(holdMs);
   },
-  /** Runs a model wait at SPEED× in the video, with the caption saying so. */
-  async speed(work) {
+  /** Runs a wait at SPEED× in the video, with the caption saying what is being waited on. */
+  async speed(work, note = SPEED_NOTE) {
     ctx.mark('speed-start', { factor: SPEED });
-    speeding = true;
+    speedNote = note;
     await paint();
     try {
       return await work();
     } finally {
-      speeding = false;
+      speedNote = '';
       ctx.mark('speed-end');
       await paint();
     }

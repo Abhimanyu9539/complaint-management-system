@@ -295,7 +295,13 @@ export const scenes = [
       await ctx.hold(1500);
       await ctx.click(page.getByRole('button', { name: 'Save answer and redraft' }));
       await ctx.caption('The graph runs again, with the department\'s answer as source [1].', 600);
-      await ctx.speed(() => page.getByRole('heading', { name: 'Department guidance' }).waitFor({ timeout: MODEL_WAIT }));
+      // The guidance heading is on screen before the redraft starts. The drafting note shows it
+      // running, and the note going away is the new draft arriving.
+      const drafting = page.getByText('Drafting in progress…');
+      await ctx.speed(async () => {
+        await drafting.waitFor({ timeout: 30_000 });
+        await drafting.waitFor({ state: 'hidden', timeout: MODEL_WAIT });
+      });
       await ctx.point(page.getByRole('heading', { name: 'Department guidance' }), 3000);
       await ctx.point(page.getByRole('button', { name: 'Edit', exact: true }), 2500);
       ctx.mark('clip-end', { name: 'escalation' });
@@ -318,6 +324,9 @@ export const scenes = [
     async run(ctx) {
       const { page, env } = ctx;
       await page.goto(`${env.app}/admin`);
+      // Every load probes each dependency for real, which takes a few seconds.
+      await ctx.speed(() => page.getByText(/^(All systems go|Degraded)$/).waitFor({ timeout: 60_000 }),
+        ' (checking each service, shown at 4× speed)');
       await ctx.point(page.getByText('System health').first(), 3500);
       await ctx.caption('Every graph run is recorded: each node\'s timing, and every model call with its tokens and cost.', 600);
       await page.goto(`${env.app}/admin/activity`);
@@ -349,6 +358,8 @@ export const scenes = [
       await ctx.caption(flywheelCaption(result), 3500);
 
       await page.goto(`${env.app}/chat`);
+      // The chat reopens the last conversation; this question gets one of its own.
+      await ctx.click(page.getByRole('button', { name: 'New chat', exact: true }).filter({ visible: true }).first());
       await ctx.caption('An agent asks the assistant about the same kind of complaint.', 600);
       // Minted cases are titled "T-<n> — department / category"; claim a citation only if it is there.
       const n = state.refund?.ticket_no;
