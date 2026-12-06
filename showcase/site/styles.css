@@ -591,6 +591,47 @@ code.node { font-size: 0.86em; }
 .ops__shot strong { color: var(--text); }
 .ops__list { margin: 2rem 0 0; padding-left: 1.1em; color: var(--text-muted); font-size: 0.95rem; display: grid; gap: 4px; }
 
+/* Screenshots and graph drawings open larger in a dialog (zoom.js). */
+.ops__zoom { display: block; border-radius: 10px; }
+.ops__zoom:hover img { border-color: var(--accent); }
+.ops__zoom,
+.graph__link { cursor: zoom-in; }
+.lightbox {
+  width: fit-content;
+  max-width: calc(100vw - 32px);
+  max-height: calc(100dvh - 32px);
+  padding: 12px;
+  border: 1px solid var(--border-strong);
+  border-radius: 14px;
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: 0 24px 64px rgb(16 35 26 / 0.28);
+  overflow: auto;
+}
+.lightbox::backdrop { background: rgb(16 35 26 / 0.72); }
+/* contain: the caption wraps at the image's width instead of widening the dialog. */
+.lightbox__bar { contain: inline-size; display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; margin-bottom: 10px; }
+.lightbox__title { margin: 0; padding-top: 5px; font-size: 0.92rem; line-height: 1.45; color: var(--text-muted); }
+.lightbox__title strong { color: var(--text); }
+.lightbox__close { flex: none; padding: 6px 12px; font-size: 0.9rem; }
+/* As large as the window allows, never past the file's own width; the bar above gets 150px. */
+.lightbox__img {
+  display: block;
+  width: min(calc(100vw - 58px), calc((100dvh - 150px) * var(--ratio, 1.6)), var(--natural-width, 1600px));
+  height: auto;
+  aspect-ratio: var(--ratio, 1.6);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface-2);
+}
+html:has(.lightbox[open]) { overflow: hidden; scrollbar-gutter: stable; }
+@media (prefers-reduced-motion: no-preference) {
+  .lightbox[open] { animation: lightbox-in 160ms ease-out; }
+  .lightbox[open]::backdrop { animation: lightbox-fade 160ms ease-out; }
+}
+@keyframes lightbox-in { from { opacity: 0; transform: translateY(6px) scale(0.98); } }
+@keyframes lightbox-fade { from { opacity: 0; } }
+
 /* --- Decisions --- */
 .decisions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 48px; }
 .card { padding: 22px 0; border-top: 1px solid var(--border-strong); }

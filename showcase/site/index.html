@@ -311,7 +311,7 @@
         <details class="graph" open>
           <summary>Chat graph, 20 nodes</summary>
           <div class="graph__body">
-            <a class="graph__link" href="assets/graph-chat.png"><img class="graph__img" src="assets/graph-chat.png" width="1236" height="1615" loading="lazy"
+            <a class="graph__link" href="assets/graph-chat.png" data-zoom><img class="graph__img" src="assets/graph-chat.png" width="1236" height="1615" loading="lazy"
                  alt="The chat graph as drawn by LangGraph: input guard, analyze query, then the complaint lane, the lookup lane or smalltalk, then record turn and compact history."></a>
             <div class="table-wrap">
               <table id="nodes-chat" class="nodes">
@@ -349,7 +349,7 @@
         <details class="graph" open>
           <summary>Ticket graph, 10 nodes</summary>
           <div class="graph__body">
-            <a class="graph__link" href="assets/graph-ticket.png"><img class="graph__img" src="assets/graph-ticket.png" width="707" height="901" loading="lazy"
+            <a class="graph__link" href="assets/graph-ticket.png" data-zoom><img class="graph__img" src="assets/graph-ticket.png" width="707" height="901" loading="lazy"
                  alt="The ticket graph as drawn by LangGraph: input guard, then classify ticket in parallel with analyze ticket, retrieval, find precedents, then draft reply and the output guard, or the no-match reply."></a>
             <div class="table-wrap">
               <table id="nodes-ticket" class="nodes">
@@ -710,20 +710,20 @@
 
       <div class="ops">
         <figure class="ops__shot">
-          <img src="assets/shots/langsmith-trace.jpg" width="1600" height="900" loading="lazy"
-               alt="A LangSmith trace of one ticket run, with a span for each ticket graph node.">
+          <a class="ops__zoom" href="assets/shots/langsmith-trace.jpg" data-zoom><img src="assets/shots/langsmith-trace.jpg" width="1600" height="900" loading="lazy"
+               alt="A LangSmith trace of one ticket run, with a span for each ticket graph node."></a>
           <figcaption><strong>Tracing.</strong> Every node is a LangSmith span under a
             <code>ticket_run</code> or <code>chat_turn</code> root.</figcaption>
         </figure>
         <figure class="ops__shot">
-          <img src="assets/shots/activity.jpg" width="1600" height="1000" loading="lazy"
-               alt="The admin Activity page listing ticket graph runs with per-node latency, tokens and cost.">
+          <a class="ops__zoom" href="assets/shots/activity.jpg" data-zoom><img src="assets/shots/activity.jpg" width="1600" height="1000" loading="lazy"
+               alt="The admin Activity page listing ticket graph runs with per-node latency, tokens and cost."></a>
           <figcaption><strong>Cost and latency.</strong> Each ticket run's model calls (node, model,
             tokens, cost) and per-node timings are saved on the run and shown to admins.</figcaption>
         </figure>
         <figure class="ops__shot">
-          <img src="assets/shots/prometheus-alerts.jpg" width="1600" height="1000" loading="lazy"
-               alt="Prometheus alert rules for the API, including the daily LLM budget.">
+          <a class="ops__zoom" href="assets/shots/prometheus-alerts.jpg" data-zoom><img src="assets/shots/prometheus-alerts.jpg" width="1600" height="1000" loading="lazy"
+               alt="Prometheus alert rules for the API, including the daily LLM budget."></a>
           <figcaption><strong>Metrics and alerts.</strong> <code>/metrics</code> exports the status
             funnel, graph latency, guard results, and LLM tokens and cost. Alert rules cover the daily LLM
             budget.</figcaption>
@@ -836,5 +836,6 @@
 
   <script type="module" src="explorer.js"></script>
   <script type="module" src="media.js"></script>
+  <script type="module" src="zoom.js"></script>
 </body>
 </html>
