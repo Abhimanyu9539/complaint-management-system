@@ -187,6 +187,7 @@ img, svg, video { max-width: 100%; height: auto; }
   font-weight: 600;
   color: var(--accent-strong);
   vertical-align: 0.15em;
+  white-space: nowrap;
 }
 
 .node { color: var(--accent-strong); }
@@ -269,16 +270,7 @@ code.node { font-size: 0.86em; }
 }
 .specimen__text { margin: 0; font-size: 0.94rem; line-height: 1.55; }
 .specimen__source { margin: 8px 0 0; font-size: 0.82rem; color: var(--text-muted); }
-.redact {
-  display: inline-block;
-  padding: 0 6px;
-  border-radius: 4px;
-  background: var(--text);
-  color: var(--bg);
-  font-family: var(--font-mono);
-  font-size: 0.75em;
-  letter-spacing: 0.02em;
-}
+.specimen__source + .specimen__source { margin-top: 2px; }
 .checks { margin: 0; padding: 0; list-style: none; display: grid; gap: 3px; font-size: 0.88rem; }
 .checks li::before { content: '✓'; color: var(--accent); font-weight: 700; margin-right: 8px; }
 
