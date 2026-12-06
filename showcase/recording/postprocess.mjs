@@ -6,7 +6,7 @@ import ffmpegPath from 'ffmpeg-static';
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
-import { clipRanges, fillBlankFrames, frameDurations, mapTime, speedSegments } from './timeline.mjs';
+import { blankCuts, clipRanges, fillBlankFrames, frameDurations, mapTime, speedSegments, withoutCut } from './timeline.mjs';
 
 const HERE = import.meta.dirname;
 const OUT = path.join(HERE, 'out');
@@ -17,6 +17,7 @@ const CLIP_BUDGET = 3 * MB;
 const FRAME_PX = 1200; // the recording's height in device pixels
 const BAR_PX = 78; // overlay.js's 52 px caption bar at the recording's 1.5 scale
 const BLANK_YMIN = 200; // pages measured 0–73 and blank frames 250–255 at quarter size
+const BLANK_KEEP = 3; // seconds: the opening caption's lead-in plus a normal page load
 
 // Run in OUT, so a filter can name a file there without a drive letter's colon.
 const ff = (...args) => execFileSync(ffmpegPath, ['-hide_banner', '-loglevel', 'error', '-y', ...args], { stdio: 'inherit', cwd: OUT });
@@ -25,7 +26,6 @@ const mb = (f) => `${(size(f) / MB).toFixed(2)} MB`;
 const posix = (f) => f.replaceAll('\\', '/');
 
 const timeline = JSON.parse(fs.readFileSync(path.join(OUT, 'timeline.json'), 'utf8'));
-const segments = speedSegments(timeline.markers);
 
 /**
  * The frames whose page area (above the caption bar) is blank: the white document between two
@@ -44,11 +44,15 @@ function blankFrames() {
 }
 
 const blank = blankFrames();
+const speed = speedSegments(timeline.markers);
+const cuts = blankCuts(timeline.frames, blank, timeline.end, BLANK_KEEP, speed);
+const segments = [...speed, ...cuts];
 console.log(`${blank.size} blank frames hold the frame before them`);
+for (const c of cuts) console.log(`Cut ${(c.end - c.start).toFixed(1)} s of blank page at ${c.start.toFixed(1)} s (a stalled load)`);
 
 // The concat demuxer shows each file for its duration; it ignores the last duration
 // unless the last file is listed once more.
-const frames = frameDurations(fillBlankFrames(timeline.frames, blank), timeline.end, segments);
+const frames = frameDurations(fillBlankFrames(withoutCut(timeline.frames, cuts), blank), timeline.end, segments);
 const list = frames.flatMap((f) => [`file '${posix(path.join(OUT, 'frames', f.file))}'`, `duration ${f.duration.toFixed(4)}`]);
 list.push(`file '${posix(path.join(OUT, 'frames', frames.at(-1).file))}'`);
 const concat = path.join(OUT, 'concat.txt');

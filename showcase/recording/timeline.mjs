@@ -63,6 +63,35 @@ export function clipRanges(markers, segments) {
 }
 
 /**
+ * Blank stretches longer than `keep` seconds, as segments that play in no time. A page load the
+ * network stalls leaves the blank document up for as long as the stall lasts (fillBlankFrames
+ * then holds a page over it); past `keep` seconds that is dead air, never part of the story.
+ * A stretch that overlaps a sped-up wait is left to the wait. Drop the frames inside a cut
+ * (withoutCut) before frameDurations, so the page that ends the stretch keeps its place.
+ */
+export function blankCuts(frames, blank, endT, keep, segments) {
+  const cuts = [];
+  let from = null;
+  for (const f of [...frames, { file: null, t: endT }]) {
+    if (f.file !== null && blank.has(f.file)) {
+      from ??= f.t;
+      continue;
+    }
+    if (from !== null && f.t - from > keep) {
+      const cut = { start: from + keep, end: f.t, factor: Infinity };
+      if (!segments.some((s) => s.start < cut.end && cut.start < s.end)) cuts.push(cut);
+    }
+    from = null;
+  }
+  return cuts;
+}
+
+/** The frames that are not inside one of `cuts`. */
+export function withoutCut(frames, cuts) {
+  return frames.filter((f) => !cuts.some((c) => c.start < f.t && f.t < c.end));
+}
+
+/**
  * Frames whose files are in `blank` (the white page between two documents, before the overlay
  * paints) show the frame before them instead, or the first good frame at the very start.
  * Times are unchanged, so the video keeps its length and every marker still lines up.
