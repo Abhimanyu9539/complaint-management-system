@@ -1,0 +1,211 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Engineering notes — Resolvr</title>
+  <meta name="description" content="How Resolvr was built, area by area: what each part does and how it works.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,500;9..144,600&family=Inter:wght@400;500;600&display=swap">
+  <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+
+  <header class="topbar">
+    <nav class="topbar__inner" aria-label="Site">
+      <a class="brand" href="index.html">Resolvr</a>
+      <ul class="topbar__links">
+        <li><a href="index.html">Project page</a></li>
+        <li><a href="engineering.html" aria-current="page">Engineering notes</a></li>
+        <li><a href="issues.html">Issues and fixes</a></li>
+        <li><a href="https://github.com/Abhimanyu9539/complaint-management-system">GitHub</a></li>
+      </ul>
+    </nav>
+  </header>
+
+  <div class="notes">
+    <aside class="notes__side">
+      <details class="notes__toc" open>
+      <summary class="notes__navtitle">Contents</summary>
+      <nav class="notes__nav" aria-label="Engineering notes">
+        <ol class="notes__areas">
+          <li><a class="notes__area" href="engineering.html" aria-current="page">Overview</a></li>
+          <li><a class="notes__area" href="ingestion.html">Ingestion</a></li>
+          <li><a class="notes__area" href="retrieval.html">Retrieval</a></li>
+          <li><a class="notes__area" href="orchestration.html">Orchestration</a></li>
+          <li><a class="notes__area" href="safety.html">Safety</a></li>
+          <li><a class="notes__area" href="review.html">Review and escalation</a></li>
+          <li><a class="notes__area" href="channels.html">Channels</a></li>
+          <li><a class="notes__area" href="flywheel.html">Data flywheel</a></li>
+          <li><a class="notes__area" href="evals.html">Evals</a></li>
+          <li><a class="notes__area" href="operations.html">Operations</a></li>
+        </ol>
+        <a class="notes__out" href="issues.html">Issues and fixes →</a>
+      </nav>
+      </details>
+    </aside>
+
+    <main id="main" class="notes__main">
+      <header class="notes__head">
+        <p class="notes__kicker">Resolvr · Engineering notes</p>
+        <h1>How it was built</h1>
+        <p class="section__lede">Area by area, roughly in the order data moves through the system, starting
+          with ingestion; evals and operations, which cut across everything, come last. Each area has its
+          own page, and each note on it describes what was built and how it works. The problems hit along
+          the way have their own page, <a href="issues.html">Issues and fixes</a>.</p>
+      </header>
+
+      <ol class="areas">
+        <li class="areas__card">
+          <p class="area__num">Area 1</p>
+          <h2><a href="ingestion.html">Ingestion</a></h2>
+          <p>How cases and policies become searchable points in Qdrant while Postgres keeps the text, built to be cheap and safe to re-run.</p>
+          <ol class="areas__notes">
+            <li><a href="ingestion.html#ingestion-corpora">Two corpora, two collections</a></li>
+              <li><a href="ingestion.html#ingestion-chunking">Policies split on their headings</a></li>
+              <li><a href="ingestion.html#ingestion-hash-key">The hash key</a></li>
+              <li><a href="ingestion.html#ingestion-point-ids">Point IDs that never duplicate</a></li>
+              <li><a href="ingestion.html#ingestion-write-order">Postgres first, Qdrant second</a></li>
+              <li><a href="ingestion.html#ingestion-collections">Collections built for hybrid search</a></li>
+              <li><a href="ingestion.html#ingestion-reindex">Re-indexing after a setting change</a></li>
+              <li><a href="ingestion.html#ingestion-admin">Ingestion from the admin panel</a></li>
+          </ol>
+        </li>
+        <li class="areas__card">
+          <p class="area__num">Area 2</p>
+          <h2><a href="retrieval.html">Retrieval</a></h2>
+          <p>How the drafter's reading is chosen: policy-worded rewrites, hybrid search, one rerank against the customer's words, a relevance gate and one numbered context.</p>
+          <ol class="areas__notes">
+            <li><a href="retrieval.html#retrieval-analyze">Rewriting into policy language</a></li>
+              <li><a href="retrieval.html#retrieval-hybrid">Hybrid search in parallel</a></li>
+              <li><a href="retrieval.html#retrieval-rerank">Merge, then one rerank</a></li>
+              <li><a href="retrieval.html#retrieval-gate">The relevance gate</a></li>
+              <li><a href="retrieval.html#retrieval-cases">Past cases</a></li>
+              <li><a href="retrieval.html#retrieval-context">One numbered context</a></li>
+              <li><a href="retrieval.html#retrieval-lookup">Knowledge lookups</a></li>
+              <li><a href="retrieval.html#retrieval-evals">Settings chosen on eval runs</a></li>
+          </ol>
+        </li>
+        <li class="areas__card">
+          <p class="area__num">Area 3</p>
+          <h2><a href="orchestration.html">Orchestration</a></h2>
+          <p>How the steps are wired: a chat graph with memory and streaming, a ticket graph run in the background, one retry on a failed check, and a record of every run.</p>
+          <ol class="areas__notes">
+            <li><a href="orchestration.html#orchestration-graphs">Two graphs, not one</a></li>
+            <li><a href="orchestration.html#orchestration-chat">The chat graph</a></li>
+            <li><a href="orchestration.html#orchestration-lanes">Inside a lane</a></li>
+            <li><a href="orchestration.html#orchestration-retry">One retry, with reasons</a></li>
+            <li><a href="orchestration.html#orchestration-state">State cleared every turn</a></li>
+            <li><a href="orchestration.html#orchestration-memory">A summary plus six turns</a></li>
+            <li><a href="orchestration.html#orchestration-streaming">Streaming the answer</a></li>
+            <li><a href="orchestration.html#orchestration-tickets">Ticket runs</a></li>
+            <li><a href="orchestration.html#orchestration-records">Failures and run records</a></li>
+          </ol>
+        </li>
+        <li class="areas__card">
+          <p class="area__num">Area 4</p>
+          <h2><a href="safety.html">Safety</a></h2>
+          <p>What may reach a model and what a draft may claim: masking, grounding checks that need no model, LLM-judged rails kept off, guards that fail closed, and who can see what.</p>
+          <ol class="areas__notes">
+            <li><a href="safety.html#safety-policy">Rules from the corpus</a></li>
+            <li><a href="safety.html#safety-masking">Masking before any model</a></li>
+            <li><a href="safety.html#safety-grounding">Grounding checks</a></li>
+            <li><a href="safety.html#safety-rails">LLM-judged rails, off</a></li>
+            <li><a href="safety.html#safety-fail-closed">When a check can't run</a></li>
+            <li><a href="safety.html#safety-cases">Scrubbing past cases</a></li>
+            <li><a href="safety.html#safety-access">Who can see what</a></li>
+          </ol>
+        </li>
+        <li class="areas__card">
+          <p class="area__num">Area 5</p>
+          <h2><a href="review.html">Review and escalation</a></h2>
+          <p>Where a person takes over: a review gate with no model in it, the workbench, sending and discarding, escalating to a department, and the answer coming back as the draft's first source.</p>
+          <ol class="areas__notes">
+            <li><a href="review.html#review-gate">The review gate</a></li>
+            <li><a href="review.html#review-workbench">The workbench</a></li>
+            <li><a href="review.html#review-send">Send, edit or discard</a></li>
+            <li><a href="review.html#review-escalation">Escalating a ticket</a></li>
+            <li><a href="review.html#review-answer">The answer as source [1]</a></li>
+            <li><a href="review.html#review-precedents">Earlier answers as guidance</a></li>
+            <li><a href="review.html#review-record">Everything on record</a></li>
+          </ol>
+        </li>
+        <li class="areas__card">
+          <p class="area__num">Area 6</p>
+          <h2><a href="channels.html">Channels</a></h2>
+          <p>How complaints and replies get in and out: a public form, n8n as plumbing for the inbox, sorting and screening every email, replies matched by ticket number, and sending over SMTP from the backend.</p>
+          <ol class="areas__notes">
+            <li><a href="channels.html#channels-form">The public complaint form</a></li>
+            <li><a href="channels.html#channels-n8n">Email in, through n8n</a></li>
+            <li><a href="channels.html#channels-routing">Sorting every email</a></li>
+            <li><a href="channels.html#channels-screen">Screening new mail</a></li>
+            <li><a href="channels.html#channels-replies">Replies matched by number</a></li>
+            <li><a href="channels.html#channels-smtp">Email out over SMTP</a></li>
+          </ol>
+        </li>
+        <li class="areas__card">
+          <p class="area__num">Area 7</p>
+          <h2><a href="flywheel.html">Data flywheel</a></h2>
+          <p>How resolved tickets become past cases: a daily Airflow job, the checks a ticket passes, a scrubbed resolution note, a two-question duplicate judge, and removing a case that shouldn't be there.</p>
+          <ol class="areas__notes">
+            <li><a href="flywheel.html#flywheel-loop">What the loop is for</a></li>
+            <li><a href="flywheel.html#flywheel-daily">A daily job, not at send time</a></li>
+            <li><a href="flywheel.html#flywheel-eligible">Which tickets become cases</a></li>
+            <li><a href="flywheel.html#flywheel-case">Writing the case</a></li>
+            <li><a href="flywheel.html#flywheel-dedupe">One case per kind of complaint</a></li>
+            <li><a href="flywheel.html#flywheel-index">Into the index, and out again</a></li>
+          </ol>
+        </li>
+        <li class="areas__card">
+          <p class="area__num">Area 8</p>
+          <h2><a href="evals.html">Evals</a></h2>
+          <p>How the settings were chosen: five golden sets, DeepEval metrics and what they really measure, legs that isolate one change, judge noise, checks that need no judge, and the decisions the runs made.</p>
+          <ol class="areas__notes">
+            <li><a href="evals.html#evals-goldens">Five golden sets</a></li>
+            <li><a href="evals.html#evals-metrics">What is scored</a></li>
+            <li><a href="evals.html#evals-precision">Precision ranks, not noise</a></li>
+            <li><a href="evals.html#evals-legs">One leg per change</a></li>
+            <li><a href="evals.html#evals-noise">Judge noise, measured</a></li>
+            <li><a href="evals.html#evals-free">Checks with no judge</a></li>
+            <li><a href="evals.html#evals-records">Runs kept comparable</a></li>
+            <li><a href="evals.html#evals-decisions">What the evals decided</a></li>
+            <li><a href="evals.html#evals-open">Open questions</a></li>
+          </ol>
+        </li>
+        <li class="areas__card">
+          <p class="area__num">Area 9</p>
+          <h2><a href="operations.html">Operations</a></h2>
+          <p>How a running Resolvr reports on itself: logs tagged with request, ticket and run ids, Prometheus metrics and alert rules, health checks, LangSmith traces, and a record of every ticket run and its LLM cost.</p>
+          <ol class="areas__notes">
+            <li><a href="operations.html#ops-logs">Logs that carry their ids</a></li>
+            <li><a href="operations.html#ops-request-id">The request id</a></li>
+            <li><a href="operations.html#ops-metrics">Six metric series</a></li>
+            <li><a href="operations.html#ops-usage">Every LLM call, counted</a></li>
+            <li><a href="operations.html#ops-alerts">Four alert rules</a></li>
+            <li><a href="operations.html#ops-health">Live, ready and the panel</a></li>
+            <li><a href="operations.html#ops-traces">Traces in LangSmith</a></li>
+            <li><a href="operations.html#ops-activity">The Agent activity page</a></li>
+            <li><a href="operations.html#ops-stack">The local stack</a></li>
+            <li><a href="operations.html#ops-startup">Start-up and shutdown</a></li>
+            <li><a href="operations.html#ops-gaps">What is missing</a></li>
+          </ol>
+        </li>
+      </ol>
+
+      <nav class="area__pager" aria-label="Pages">
+        <a href="index.html#engineering">← Back to the project page</a>
+        <a href="ingestion.html">Start with Ingestion →</a>
+      </nav>
+    </main>
+  </div>
+
+  <footer class="footer">
+    <p>Resolvr · built by Abhimanyu Dasarwar</p>
+  </footer>
+
+  <script type="module" src="engineering.js"></script>
+</body>
+</html>

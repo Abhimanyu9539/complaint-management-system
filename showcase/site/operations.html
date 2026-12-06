@@ -1,0 +1,602 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Operations — Resolvr engineering notes</title>
+  <meta name="description" content="How Resolvr is run and watched, note by note.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,500;9..144,600&family=Inter:wght@400;500;600&display=swap">
+  <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+
+  <header class="topbar">
+    <nav class="topbar__inner" aria-label="Site">
+      <a class="brand" href="index.html">Resolvr</a>
+      <ul class="topbar__links">
+        <li><a href="index.html">Project page</a></li>
+        <li><a href="engineering.html">Engineering notes</a></li>
+        <li><a href="issues.html">Issues and fixes</a></li>
+        <li><a href="https://github.com/Abhimanyu9539/complaint-management-system">GitHub</a></li>
+      </ul>
+    </nav>
+  </header>
+
+  <div class="notes">
+    <aside class="notes__side">
+      <details class="notes__toc" open>
+      <summary class="notes__navtitle">Contents</summary>
+      <nav class="notes__nav" aria-label="Engineering notes">
+        <ol class="notes__areas">
+          <li><a class="notes__area" href="engineering.html">Overview</a></li>
+          <li><a class="notes__area" href="ingestion.html">Ingestion</a></li>
+          <li><a class="notes__area" href="retrieval.html">Retrieval</a></li>
+          <li><a class="notes__area" href="orchestration.html">Orchestration</a></li>
+          <li><a class="notes__area" href="safety.html">Safety</a></li>
+          <li><a class="notes__area" href="review.html">Review and escalation</a></li>
+          <li><a class="notes__area" href="channels.html">Channels</a></li>
+          <li><a class="notes__area" href="flywheel.html">Data flywheel</a></li>
+          <li><a class="notes__area" href="evals.html">Evals</a></li>
+          <li>
+            <a class="notes__area" href="operations.html" aria-current="page">Operations</a>
+            <ol class="notes__entries">
+              <li><a href="#ops-logs">Logs that carry their ids</a></li>
+              <li><a href="#ops-request-id">The request id</a></li>
+              <li><a href="#ops-metrics">Six metric series</a></li>
+              <li><a href="#ops-usage">Every LLM call, counted</a></li>
+              <li><a href="#ops-alerts">Four alert rules</a></li>
+              <li><a href="#ops-health">Live, ready and the panel</a></li>
+              <li><a href="#ops-traces">Traces in LangSmith</a></li>
+              <li><a href="#ops-activity">The Agent activity page</a></li>
+              <li><a href="#ops-stack">The local stack</a></li>
+              <li><a href="#ops-startup">Start-up and shutdown</a></li>
+              <li><a href="#ops-gaps">What is missing</a></li>
+            </ol>
+          </li>
+        </ol>
+        <a class="notes__out" href="issues.html">Issues and fixes →</a>
+      </nav>
+      </details>
+    </aside>
+
+    <main id="main" class="notes__main">
+      <header class="notes__head">
+        <p class="notes__kicker">Engineering notes · Area 9</p>
+        <h1>Operations</h1>
+        <p class="section__lede">How a running Resolvr reports on itself: JSON logs tagged with the ids of the request, ticket and run; Prometheus metrics with four alert rules; health checks that tell a dead process from a dead dependency; LangSmith traces; and a row for every ticket-graph run with each model call and what it cost. This page covers what is recorded, where it lands, and what is still missing.</p>
+      </header>
+
+<figure class="diagram">
+<div class="diagram__scroll">
+<svg viewBox="0 0 760 256" role="img" aria-label="The API's four signals: logs, metrics, traces and run rows, and where each lands">
+<defs><marker id="ah-ops" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="dg-head" d="M0,0 L10,5 L0,10 z"/></marker></defs>
+<rect class="dg-accent" x="10" y="16" width="150" height="228" rx="10"/>
+<text class="dg-t" x="85.0" y="40" text-anchor="middle">The API</text>
+<text class="dg-s" x="85.0" y="60" text-anchor="middle">requests and the</text>
+<text class="dg-s" x="85.0" y="76" text-anchor="middle">ticket runs they</text>
+<text class="dg-s" x="85.0" y="92" text-anchor="middle">start in the</text>
+<text class="dg-s" x="85.0" y="108" text-anchor="middle">background</text>
+<rect class="dg-box" x="210" y="16" width="150" height="48" rx="10"/>
+<text class="dg-t" x="285.0" y="36.0" text-anchor="middle">JSON logs</text>
+<text class="dg-s" x="285.0" y="53.0" text-anchor="middle">three ids a line</text>
+<rect class="dg-store" x="400" y="16" width="150" height="48" rx="10"/>
+<text class="dg-t" x="475.0" y="36.0" text-anchor="middle">Console</text>
+<text class="dg-s" x="475.0" y="53.0" text-anchor="middle">one object a line</text>
+<rect class="dg-box" x="210" y="76" width="150" height="48" rx="10"/>
+<text class="dg-t" x="285.0" y="96.0" text-anchor="middle">Metrics page</text>
+<text class="dg-s" x="285.0" y="113.0" text-anchor="middle">six series</text>
+<rect class="dg-store" x="400" y="76" width="150" height="48" rx="10"/>
+<text class="dg-t" x="475.0" y="96.0" text-anchor="middle">Prometheus</text>
+<text class="dg-s" x="475.0" y="113.0" text-anchor="middle">scrapes every 15 s</text>
+<rect class="dg-box" x="590" y="76" width="160" height="48" rx="10"/>
+<text class="dg-t" x="670.0" y="96.0" text-anchor="middle">Four alert rules</text>
+<text class="dg-s" x="670.0" y="113.0" text-anchor="middle">seen in its UI</text>
+<rect class="dg-box" x="210" y="136" width="150" height="48" rx="10"/>
+<text class="dg-t" x="285.0" y="156.0" text-anchor="middle">Traces</text>
+<text class="dg-s" x="285.0" y="173.0" text-anchor="middle">every node and call</text>
+<rect class="dg-store" x="400" y="136" width="150" height="48" rx="10"/>
+<text class="dg-t" x="475.0" y="156.0" text-anchor="middle">LangSmith</text>
+<text class="dg-s" x="475.0" y="173.0" text-anchor="middle">one tree a run</text>
+<rect class="dg-box" x="210" y="196" width="150" height="48" rx="10"/>
+<text class="dg-t" x="285.0" y="216.0" text-anchor="middle">Run rows</text>
+<text class="dg-s" x="285.0" y="233.0" text-anchor="middle">ticket graph only</text>
+<rect class="dg-store" x="400" y="196" width="150" height="48" rx="10"/>
+<text class="dg-t" x="475.0" y="216.0" text-anchor="middle">Supabase</text>
+<text class="dg-s" x="475.0" y="233.0" text-anchor="middle">append-only</text>
+<rect class="dg-box" x="590" y="196" width="160" height="48" rx="10"/>
+<text class="dg-t" x="670.0" y="216.0" text-anchor="middle">Agent activity</text>
+<text class="dg-s" x="670.0" y="233.0" text-anchor="middle">the admin's page</text>
+<path class="dg-line" d="M160,40 L208,40" marker-end="url(#ah-ops)"/>
+<path class="dg-line" d="M160,100 L208,100" marker-end="url(#ah-ops)"/>
+<path class="dg-line" d="M160,160 L208,160" marker-end="url(#ah-ops)"/>
+<path class="dg-line" d="M160,220 L208,220" marker-end="url(#ah-ops)"/>
+<path class="dg-line" d="M360,40 L398,40" marker-end="url(#ah-ops)"/>
+<path class="dg-line" d="M360,100 L398,100" marker-end="url(#ah-ops)"/>
+<path class="dg-line" d="M550,100 L588,100" marker-end="url(#ah-ops)"/>
+<path class="dg-line" d="M360,160 L398,160" marker-end="url(#ah-ops)"/>
+<path class="dg-line" d="M360,220 L398,220" marker-end="url(#ah-ops)"/>
+<path class="dg-line" d="M550,220 L588,220" marker-end="url(#ah-ops)"/>
+<text class="dg-s" x="590" y="44" text-anchor="start">nothing collects them yet</text>
+<text class="dg-s" x="590" y="164" text-anchor="start">linked to its run row by id</text>
+</svg>
+</div>
+<figcaption>Where a running Resolvr reports on itself. Each signal answers a different question: what happened (logs), how often (metrics), why a run went the way it did (traces), and what a run cost (run rows).</figcaption>
+</figure>
+
+        <article class="note" id="ops-logs">
+          <h2><a href="#ops-logs">Logs that carry their ids</a></h2>
+          <p>Every log line is one JSON object: the time, the level, the logger, the message, and then whichever of three ids are set: the request's, the ticket's and the graph run's. Structured fields a call adds, such as an access line's method, path, status and duration, go in as their own keys, and a traceback goes in as one string. A plain-text format is a setting away for reading logs in a terminal.</p>
+          <p>The ids live in context variables, so no function passes them along and no log call names them. The request id is set when a request arrives; a ticket run sets the ticket and run ids for its own duration and resets them after, because a command-line triage of many tickets runs them all in one process. The API, its server's own loggers and every command-line tool share one logging setup, and that setup never raises: if the settings can't load, logging starts on its defaults, so the real error still gets logged.</p>
+<figure class="diagram">
+<div class="diagram__scroll">
+<svg viewBox="0 0 760 240" role="img" aria-label="Which ids a log line carries at each stage of a request, and the fields of one line">
+<defs><marker id="ah-logs" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="dg-head" d="M0,0 L10,5 L0,10 z"/></marker></defs>
+<rect class="dg-box" x="120" y="16" width="140" height="52" rx="10"/>
+<text class="dg-t" x="190.0" y="38.0" text-anchor="middle">Request in</text>
+<text class="dg-s" x="190.0" y="55.0" text-anchor="middle">id chosen</text>
+<rect class="dg-box" x="278" y="16" width="140" height="52" rx="10"/>
+<text class="dg-t" x="348.0" y="38.0" text-anchor="middle">Route handler</text>
+<text class="dg-s" x="348.0" y="55.0" text-anchor="middle">does the work</text>
+<rect class="dg-box" x="436" y="16" width="140" height="52" rx="10"/>
+<text class="dg-t" x="506.0" y="38.0" text-anchor="middle">Response sent</text>
+<text class="dg-s" x="506.0" y="55.0" text-anchor="middle">access line</text>
+<rect class="dg-accent" x="594" y="16" width="140" height="52" rx="10"/>
+<text class="dg-t" x="664.0" y="38.0" text-anchor="middle">Ticket graph</text>
+<text class="dg-s" x="664.0" y="55.0" text-anchor="middle">in the background</text>
+<path class="dg-line" d="M260,42 L276,42" marker-end="url(#ah-logs)"/>
+<path class="dg-line" d="M418,42 L434,42" marker-end="url(#ah-logs)"/>
+<path class="dg-line" d="M576,42 L592,42" marker-end="url(#ah-logs)"/>
+<text class="dg-l" x="10" y="104" text-anchor="start">REQUEST ID</text>
+<text class="dg-l" x="10" y="134" text-anchor="start">TICKET ID</text>
+<text class="dg-l" x="10" y="164" text-anchor="start">RUN ID</text>
+<rect class="dg-bar" x="120" y="94" width="614" height="12" rx="6"/>
+<rect class="dg-bar" x="120" y="124" width="614" height="12" rx="6"/>
+<rect class="dg-bar" x="120" y="154" width="614" height="12" rx="6"/>
+<rect class="dg-fill" x="120" y="94" width="614" height="12" rx="6"/>
+<rect class="dg-fill" x="594" y="124" width="140" height="12" rx="6"/>
+<rect class="dg-fill" x="594" y="154" width="140" height="12" rx="6"/>
+<text class="dg-l" x="10" y="190" text-anchor="start">ONE LINE, AS JSON</text>
+<rect class="dg-box" x="10" y="202" width="44" height="26" rx="13"/>
+<text class="dg-m" x="32.0" y="219" text-anchor="middle">time</text>
+<rect class="dg-box" x="61" y="202" width="51" height="26" rx="13"/>
+<text class="dg-m" x="86.5" y="219" text-anchor="middle">level</text>
+<rect class="dg-box" x="119" y="202" width="58" height="26" rx="13"/>
+<text class="dg-m" x="148.0" y="219" text-anchor="middle">logger</text>
+<rect class="dg-box" x="184" y="202" width="64" height="26" rx="13"/>
+<text class="dg-m" x="216.0" y="219" text-anchor="middle">message</text>
+<rect class="dg-accent" x="255" y="202" width="84" height="26" rx="13"/>
+<text class="dg-m" x="297.0" y="219" text-anchor="middle">request id</text>
+<rect class="dg-accent" x="346" y="202" width="77" height="26" rx="13"/>
+<text class="dg-m" x="384.5" y="219" text-anchor="middle">ticket id</text>
+<rect class="dg-accent" x="430" y="202" width="58" height="26" rx="13"/>
+<text class="dg-m" x="459.0" y="219" text-anchor="middle">run id</text>
+<rect class="dg-box dg-dash" x="495" y="202" width="97" height="26" rx="13"/>
+<text class="dg-m" x="543.5" y="219" text-anchor="middle">extra fields</text>
+<rect class="dg-box dg-dash" x="599" y="202" width="77" height="26" rx="13"/>
+<text class="dg-m" x="637.5" y="219" text-anchor="middle">traceback</text>
+</svg>
+</div>
+<figcaption>A request's id is set when it arrives and stays set through any background work it starts, so a ticket run's lines carry the id of the request that created the ticket as well as their own ticket and run ids. Dashed fields appear only when there is something to put in them.</figcaption>
+</figure>
+        </article>
+
+        <article class="note" id="ops-request-id">
+          <h2><a href="#ops-request-id">The request id</a></h2>
+          <p>Each request gets one id. A caller may send its own, which lets a front end or another service follow one request across systems, but it is kept only if it is 1 to 64 letters, digits, dots, dashes or underscores. Anything else is replaced by a random one, since a header value ends up in every log line. The id goes back on the response, and cross-origin rules expose it, so the browser's code can read it too.</p>
+          <p>The middleware is written against the bare server interface rather than as a framework middleware, which would buffer the chat's streamed answer. It writes the access line the moment the response body ends, before any background work the request started, so a ticket submission is logged with its own time, not with the 20 seconds of drafting that follow. Health probes and the metrics page are not logged at all: they arrive on a timer and would bury the lines worth reading.</p>
+<figure class="diagram">
+<div class="diagram__scroll">
+<svg viewBox="0 0 760 196" role="img" aria-label="A caller's request id is kept only if it is safe to log, otherwise a new one is made">
+<defs><marker id="ah-reqid" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="dg-head" d="M0,0 L10,5 L0,10 z"/></marker></defs>
+<rect class="dg-box" x="10" y="60" width="140" height="56" rx="10"/>
+<text class="dg-t" x="80.0" y="84.0" text-anchor="middle">Caller's id</text>
+<text class="dg-s" x="80.0" y="101.0" text-anchor="middle">a header, if sent</text>
+<rect class="dg-box" x="180" y="60" width="160" height="56" rx="10"/>
+<text class="dg-t" x="260.0" y="84.0" text-anchor="middle">Safe to log?</text>
+<text class="dg-s" x="260.0" y="101.0" text-anchor="middle">1–64 of A–Z a–z 0–9 . _ -</text>
+<rect class="dg-box" x="400" y="14" width="140" height="48" rx="10"/>
+<text class="dg-t" x="470.0" y="42.5" text-anchor="middle">Keep it</text>
+<rect class="dg-box" x="400" y="114" width="140" height="48" rx="10"/>
+<text class="dg-t" x="470.0" y="134.0" text-anchor="middle">Make a new one</text>
+<text class="dg-s" x="470.0" y="151.0" text-anchor="middle">random hex</text>
+<rect class="dg-accent" x="580" y="60" width="170" height="56" rx="10"/>
+<text class="dg-t" x="665.0" y="84.0" text-anchor="middle">Every log line</text>
+<text class="dg-s" x="665.0" y="101.0" text-anchor="middle">and the response header</text>
+<path class="dg-line" d="M150,88 L178,88" marker-end="url(#ah-reqid)"/>
+<path class="dg-line" d="M340,80 L370,80 L370,38 L398,38" marker-end="url(#ah-reqid)"/>
+<path class="dg-line" d="M340,96 L370,96 L370,138 L398,138" marker-end="url(#ah-reqid)"/>
+<text class="dg-l" x="364" y="64" text-anchor="end">YES</text>
+<text class="dg-l" x="364" y="124" text-anchor="end">NO</text>
+<path class="dg-line" d="M540,38 L560,38 L560,80 L578,80" marker-end="url(#ah-reqid)"/>
+<path class="dg-line" d="M540,138 L560,138 L560,96 L578,96" marker-end="url(#ah-reqid)"/>
+<text class="dg-s" x="380" y="186" text-anchor="middle">The access line is written when the response body ends, and not at all for health probes and the metrics page.</text>
+</svg>
+</div>
+<figcaption>The request id rule. A caller can pass its own id to follow one request across systems, but a header value lands in every log line, so anything that could break a log or smuggle text into it is replaced.</figcaption>
+</figure>
+        </article>
+
+        <article class="note" id="ops-metrics">
+          <h2><a href="#ops-metrics">Six metric series</a></h2>
+          <p>The API serves Prometheus metrics on one page. Ticket status changes are counted where the status changes, so a failed run and a resolved ticket are the same kind of event. Ticket-graph runs feed a histogram with buckets from 1 to 120 seconds, because a run normally takes 5 to 30. Guard checks are counted by guard and result. Tokens and cost are counted by model and graph step, and the flywheel counts what happened to each ticket it considered.</p>
+          <p>Recording a metric can't break the thing it measures: every recording helper catches its own failure and logs it. The container image sets a shared folder for the counters, so if the server ever runs several worker processes, the page adds up all of them instead of reporting whichever one answered. The metrics page is public, like the health checks, and is meant to be closed off at the network in a deployment.</p>
+<figure class="diagram">
+<div class="diagram__scroll">
+<svg viewBox="0 0 760 250" role="img" aria-label="The six metric series, what each is split by, and which alert reads it">
+<defs><marker id="ah-metrics" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="dg-head" d="M0,0 L10,5 L0,10 z"/></marker></defs>
+<text class="dg-l" x="10" y="22" text-anchor="start">WHAT IS COUNTED</text>
+<text class="dg-l" x="230" y="22" text-anchor="start">TYPE</text>
+<text class="dg-l" x="340" y="22" text-anchor="start">SPLIT BY</text>
+<text class="dg-l" x="610" y="22" text-anchor="start">USED BY ALERT</text>
+<rect class="dg-bar" x="10" y="34" width="740" height="1" rx="0"/>
+<text class="dg-t" x="10" y="56" text-anchor="start">Ticket status changes</text>
+<text class="dg-s" x="230" y="56" text-anchor="start">counter</text>
+<text class="dg-s" x="340" y="56" text-anchor="start">new status</text>
+<text class="dg-crumb" x="610" y="56" text-anchor="start">failed runs</text>
+<rect class="dg-bar" x="10" y="68" width="740" height="1" rx="0"/>
+<text class="dg-t" x="10" y="90" text-anchor="start">Ticket-graph run time</text>
+<text class="dg-s" x="230" y="90" text-anchor="start">histogram</text>
+<text class="dg-s" x="340" y="90" text-anchor="start">run status · 1 s to 120 s</text>
+<text class="dg-crumb" x="610" y="90" text-anchor="start">slow graph</text>
+<rect class="dg-bar" x="10" y="102" width="740" height="1" rx="0"/>
+<text class="dg-t" x="10" y="124" text-anchor="start">Guard checks</text>
+<text class="dg-s" x="230" y="124" text-anchor="start">counter</text>
+<text class="dg-s" x="340" y="124" text-anchor="start">guard · passed, blocked, error</text>
+<text class="dg-crumb" x="610" y="124" text-anchor="start">guard failures</text>
+<rect class="dg-bar" x="10" y="136" width="740" height="1" rx="0"/>
+<text class="dg-t" x="10" y="158" text-anchor="start">LLM tokens</text>
+<text class="dg-s" x="230" y="158" text-anchor="start">counter</text>
+<text class="dg-s" x="340" y="158" text-anchor="start">model · graph step · in or out</text>
+<text class="dg-s" x="610" y="158" text-anchor="start">—</text>
+<rect class="dg-bar" x="10" y="170" width="740" height="1" rx="0"/>
+<text class="dg-t" x="10" y="192" text-anchor="start">LLM cost</text>
+<text class="dg-s" x="230" y="192" text-anchor="start">counter</text>
+<text class="dg-s" x="340" y="192" text-anchor="start">model · graph step</text>
+<text class="dg-crumb" x="610" y="192" text-anchor="start">daily budget</text>
+<rect class="dg-bar" x="10" y="204" width="740" height="1" rx="0"/>
+<text class="dg-t" x="10" y="226" text-anchor="start">Flywheel outcomes</text>
+<text class="dg-s" x="230" y="226" text-anchor="start">counter</text>
+<text class="dg-s" x="340" y="226" text-anchor="start">what happened to a ticket</text>
+<text class="dg-s" x="610" y="226" text-anchor="start">—</text>
+<rect class="dg-bar" x="10" y="238" width="740" height="1" rx="0"/>
+</svg>
+</div>
+<figcaption>Six series cover the questions an operator asks first: are tickets failing, are runs slow, are the guards blocking, and what is the LLM bill. Four of them feed an alert rule.</figcaption>
+</figure>
+        </article>
+
+        <article class="note" id="ops-usage">
+          <h2><a href="#ops-usage">Every LLM call, counted</a></h2>
+          <p>Token and cost counts come from one LangChain callback, attached to a run, that sees every model call inside it. For each call it notes the graph step it ran in, the model, the input and output tokens from the usage data, and the cost OpenRouter reports billing for it. Each call goes to the metrics straight away; a ticket run also keeps the list, and its totals go on the run's row when it ends.</p>
+          <p>The cost is what OpenRouter billed, not tokens times a price table, so it stays right when prices change. The one blind spot is NeMo: its rails call the model through a different client that reports tokens but no cost, so a rail check adds to the token count and nothing to the bill.</p>
+<figure class="diagram">
+<div class="diagram__scroll">
+<svg viewBox="0 0 760 214" role="img" aria-label="Every LLM call passes a usage callback that counts it in metrics and, for ticket runs, on the run row">
+<defs><marker id="ah-usage" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="dg-head" d="M0,0 L10,5 L0,10 z"/></marker></defs>
+<rect class="dg-box" x="10" y="72" width="150" height="56" rx="10"/>
+<text class="dg-t" x="85.0" y="96.0" text-anchor="middle">An LLM call</text>
+<text class="dg-s" x="85.0" y="113.0" text-anchor="middle">any chain or graph step</text>
+<rect class="dg-accent" x="200" y="40" width="200" height="122" rx="10"/>
+<text class="dg-t" x="300" y="64" text-anchor="middle">Usage callback</text>
+<text class="dg-s" x="216" y="86" text-anchor="start">step: the graph node it ran in</text>
+<text class="dg-s" x="216" y="104" text-anchor="start">model: as the client names it</text>
+<text class="dg-s" x="216" y="122" text-anchor="start">tokens: from the usage data</text>
+<text class="dg-s" x="216" y="140" text-anchor="start">cost: as OpenRouter billed it</text>
+<rect class="dg-store" x="440" y="18" width="150" height="52" rx="10"/>
+<text class="dg-t" x="515.0" y="40.0" text-anchor="middle">Metrics</text>
+<text class="dg-s" x="515.0" y="57.0" text-anchor="middle">every call, every feature</text>
+<rect class="dg-box" x="620" y="18" width="130" height="52" rx="10"/>
+<text class="dg-t" x="685.0" y="40.0" text-anchor="middle">Budget alert</text>
+<text class="dg-s" x="685.0" y="57.0" text-anchor="middle">over $5 a day</text>
+<rect class="dg-box" x="440" y="130" width="150" height="52" rx="10"/>
+<text class="dg-t" x="515.0" y="152.0" text-anchor="middle">This run's calls</text>
+<text class="dg-s" x="515.0" y="169.0" text-anchor="middle">ticket graph only</text>
+<rect class="dg-store" x="620" y="130" width="130" height="52" rx="10"/>
+<text class="dg-t" x="685.0" y="152.0" text-anchor="middle">Run row</text>
+<text class="dg-s" x="685.0" y="169.0" text-anchor="middle">each call + sums</text>
+<path class="dg-line" d="M160,100 L198,100" marker-end="url(#ah-usage)"/>
+<path class="dg-line" d="M400,74 L420,74 L420,44 L438,44" marker-end="url(#ah-usage)"/>
+<path class="dg-line" d="M400,128 L420,128 L420,156 L438,156" marker-end="url(#ah-usage)"/>
+<path class="dg-line" d="M590,44 L618,44" marker-end="url(#ah-usage)"/>
+<path class="dg-line" d="M590,156 L618,156" marker-end="url(#ah-usage)"/>
+<text class="dg-s" x="380" y="206" text-anchor="middle">NeMo's rail calls go through a different client: their tokens arrive, their cost does not.</text>
+</svg>
+</div>
+<figcaption>One callback, attached to a run, sees every model call inside it, however deep. Ticket runs, chat, the escalation question, case minting, duplicate checks and email screening all pass one, so the cost metric covers every feature.</figcaption>
+</figure>
+        </article>
+
+        <article class="note" id="ops-alerts">
+          <h2><a href="#ops-alerts">Four alert rules</a></h2>
+          <p>Prometheus scrapes the API every 15 seconds and evaluates four rules. Spend over the last 24 hours above $5 is a warning. More than 10% of ticket runs failing within an hour is critical, since each failure leaves a complaint without a draft. More than 30% of guard checks blocking or erroring within an hour, and a ticket graph whose p95 passes 60 seconds, are warnings. The three rate rules must hold for 10 minutes before they fire, so a short spike doesn't set them off.</p>
+          <p>The rules divide counts, and a division over an hour with no traffic is not a number, which never fires. A night with no tickets is quiet by design. There is no Alertmanager, so a firing alert shows on Prometheus's own alerts page and goes nowhere else.</p>
+<figure class="diagram">
+<div class="diagram__scroll">
+<svg viewBox="0 0 760 230" role="img" aria-label="The four alert rules and their thresholds">
+<defs><marker id="ah-alerts" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="dg-head" d="M0,0 L10,5 L0,10 z"/></marker></defs>
+<rect class="dg-box" x="10" y="10" width="365" height="82" rx="10"/>
+<text class="dg-t" x="192.5" y="34" text-anchor="middle">Daily LLM budget</text>
+<text class="dg-s" x="192.5" y="54" text-anchor="middle">spend over the last 24 h &gt; $5</text>
+<text class="dg-s" x="192.5" y="74" text-anchor="middle">warning · fires on the first evaluation</text>
+<rect class="dg-accent" x="385" y="10" width="365" height="82" rx="10"/>
+<text class="dg-t" x="567.5" y="34" text-anchor="middle">Failed ticket runs</text>
+<text class="dg-s" x="567.5" y="54" text-anchor="middle">failed ÷ started over 1 h &gt; 10%</text>
+<text class="dg-s" x="567.5" y="74" text-anchor="middle">critical · must hold for 10 min</text>
+<rect class="dg-box" x="10" y="104" width="365" height="82" rx="10"/>
+<text class="dg-t" x="192.5" y="128" text-anchor="middle">Guard failures</text>
+<text class="dg-s" x="192.5" y="148" text-anchor="middle">blocked or errored ÷ all checks over 1 h &gt; 30%</text>
+<text class="dg-s" x="192.5" y="168" text-anchor="middle">warning · must hold for 10 min</text>
+<rect class="dg-box" x="385" y="104" width="365" height="82" rx="10"/>
+<text class="dg-t" x="567.5" y="128" text-anchor="middle">Slow ticket graph</text>
+<text class="dg-s" x="567.5" y="148" text-anchor="middle">p95 run time over 1 h &gt; 60 s</text>
+<text class="dg-s" x="567.5" y="168" text-anchor="middle">warning · must hold for 10 min</text>
+<text class="dg-s" x="380" y="216" text-anchor="middle">Evaluated every 15 s. A ratio over an hour with no traffic is not a number, so a quiet hour never fires.</text>
+</svg>
+</div>
+<figcaption>The alert rules. The only critical one is a failure rate, because a failed run leaves a complaint with no draft. The others are early warnings.</figcaption>
+</figure>
+<figure class="diagram">
+<a class="graph__link" href="assets/shots/prometheus-alerts.jpg" data-zoom><img class="graph__img" src="assets/shots/prometheus-alerts.jpg" width="960" height="600" loading="lazy" alt="Prometheus's alerts page listing the four rules, all inactive, with the budget rule expanded"></a>
+<figcaption>The rules loaded in Prometheus, all inactive. The budget rule is open: its query, its severity and the summary an alert would carry, whose template fills in the day's spend.</figcaption>
+</figure>
+        </article>
+
+        <article class="note" id="ops-health">
+          <h2><a href="#ops-health">Live, ready and the admin panel</a></h2>
+          <p>Liveness checks nothing at all. Its only question is whether the process can answer, and tying it to a dependency would get a healthy process restarted because Supabase was slow. The container image's health check calls it every 30 seconds, after a 90-second start window for the model warm-up.</p>
+          <p>Readiness checks the two dependencies this instance can't work without: Supabase, with a real read so the key and the schema are covered and not just the network, and Qdrant, by listing its collections. Either one down returns 503 and takes the instance out of rotation. Mongo, OpenRouter and the mail server are on the admin dashboard's health panel instead. OpenRouter's check asks about the API key, which proves the key works and costs nothing; the mail check logs in and sends a no-op.</p>
+          <p>Every check runs at the same time with a 3-second cap and never raises. A failure is logged in full but reported only by its type, so a check can't leak a connection string into a public page.</p>
+<figure class="diagram">
+<div class="diagram__scroll">
+<svg viewBox="0 0 760 262" role="img" aria-label="Liveness checks nothing, readiness checks Supabase and Qdrant, the admin panel checks all five">
+<defs><marker id="ah-health" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="dg-head" d="M0,0 L10,5 L0,10 z"/></marker></defs>
+<rect class="dg-box" x="10" y="10" width="240" height="186" rx="10"/>
+<text class="dg-t" x="130.0" y="34" text-anchor="middle">Live</text>
+<text class="dg-s" x="130.0" y="54" text-anchor="middle">checks nothing, so an</text>
+<text class="dg-s" x="130.0" y="74" text-anchor="middle">outage elsewhere never</text>
+<text class="dg-s" x="130.0" y="94" text-anchor="middle">gets the process restarted</text>
+<text class="dg-s" x="130.0" y="114" text-anchor="middle"></text>
+<text class="dg-s" x="130.0" y="134" text-anchor="middle">Docker&#x27;s health check</text>
+<text class="dg-s" x="130.0" y="154" text-anchor="middle">calls it every 30 s</text>
+<rect class="dg-accent" x="260" y="10" width="240" height="186" rx="10"/>
+<text class="dg-t" x="380.0" y="34" text-anchor="middle">Ready</text>
+<text class="dg-s" x="380.0" y="54" text-anchor="middle">Supabase: a real read</text>
+<text class="dg-s" x="380.0" y="74" text-anchor="middle">Qdrant: list collections</text>
+<text class="dg-s" x="380.0" y="94" text-anchor="middle"></text>
+<text class="dg-s" x="380.0" y="114" text-anchor="middle">either down: 503,</text>
+<text class="dg-s" x="380.0" y="134" text-anchor="middle">out of rotation until</text>
+<text class="dg-s" x="380.0" y="154" text-anchor="middle">it answers again</text>
+<rect class="dg-box" x="510" y="10" width="240" height="186" rx="10"/>
+<text class="dg-t" x="630.0" y="34" text-anchor="middle">Admin health panel</text>
+<text class="dg-s" x="630.0" y="54" text-anchor="middle">the two above, plus</text>
+<text class="dg-s" x="630.0" y="74" text-anchor="middle">Mongo: ping, or off</text>
+<text class="dg-s" x="630.0" y="94" text-anchor="middle">OpenRouter: key check, free</text>
+<text class="dg-s" x="630.0" y="114" text-anchor="middle">SMTP: log in + NOOP</text>
+<text class="dg-s" x="630.0" y="134" text-anchor="middle"></text>
+<text class="dg-s" x="630.0" y="154" text-anchor="middle">shown, never gating</text>
+<rect class="dg-store" x="10" y="210" width="740" height="40" rx="10"/>
+<text class="dg-t" x="380.0" y="234.5" text-anchor="middle">Every check: capped at 3 s, run together, never raises; a failure reports its type only</text>
+</svg>
+</div>
+<figcaption>Three health questions with three answers. Readiness covers only what this instance can't work without and another instance might still reach. An outage at OpenRouter or the mail server hits every instance alike, so failing readiness for it would empty the load balancer and help no one.</figcaption>
+</figure>
+        </article>
+
+        <article class="note" id="ops-traces">
+          <h2><a href="#ops-traces">Traces in LangSmith</a></h2>
+          <p>With tracing on, every graph run is traced in LangSmith: each node, each prompt and model call, with inputs, outputs, timings and tokens. The ticket run's id is generated before the graph starts and passed to it as the trace's root id, then stored on the draft and used as the run row's id. When an agent rates a draft, the rating goes to the right trace without a lookup.</p>
+          <p>LangSmith's SDK reads its settings only from environment variables, and without them the tracing decorator drops runs without a word. The app's settings come from its own file, so at start-up they are copied into the environment, with any variable already set taking precedence.</p>
+<figure class="diagram">
+<div class="diagram__scroll">
+<svg viewBox="0 0 760 176" role="img" aria-label="One run id names the LangSmith trace, the run row and the draft">
+<defs><marker id="ah-trace" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="dg-head" d="M0,0 L10,5 L0,10 z"/></marker></defs>
+<rect class="dg-accent" x="290" y="14" width="180" height="52" rx="10"/>
+<text class="dg-t" x="380.0" y="36.0" text-anchor="middle">Run id</text>
+<text class="dg-s" x="380.0" y="53.0" text-anchor="middle">made before the run starts</text>
+<rect class="dg-store" x="40" y="112" width="200" height="52" rx="10"/>
+<text class="dg-t" x="140.0" y="134.0" text-anchor="middle">LangSmith trace</text>
+<text class="dg-s" x="140.0" y="151.0" text-anchor="middle">its root run</text>
+<rect class="dg-store" x="280" y="112" width="200" height="52" rx="10"/>
+<text class="dg-t" x="380.0" y="134.0" text-anchor="middle">Run row</text>
+<text class="dg-s" x="380.0" y="151.0" text-anchor="middle">the row's own id</text>
+<rect class="dg-box" x="520" y="112" width="200" height="52" rx="10"/>
+<text class="dg-t" x="620.0" y="134.0" text-anchor="middle">The draft</text>
+<text class="dg-s" x="620.0" y="151.0" text-anchor="middle">so feedback finds the trace</text>
+<path class="dg-line" d="M380,66 L380,88 L140,88 L140,110" marker-end="url(#ah-trace)"/>
+<path class="dg-line" d="M380,66 L380,110" marker-end="url(#ah-trace)"/>
+<path class="dg-line" d="M380,88 L620,88 L620,110" marker-end="url(#ah-trace)"/>
+</svg>
+</div>
+<figcaption>The run id is chosen before the graph starts and handed to it, so the trace, the activity row and the saved draft all share it. An agent's rating on a draft lands on the right trace, and a run opened on the activity page shows the id its trace is found by.</figcaption>
+</figure>
+<figure class="diagram">
+<a class="graph__link" href="assets/shots/langsmith-trace.jpg" data-zoom><img class="graph__img" src="assets/shots/langsmith-trace.jpg" width="960" height="540" loading="lazy" alt="A ticket run in LangSmith: the tree of graph steps and model calls with their times"></a>
+<figcaption>One ticket run in LangSmith, 21 s end to end. Its analysis step took 12.9 s, nearly all of it a single model call of 2,255 tokens. The right pane shows the run's input and the draft it produced.</figcaption>
+</figure>
+        </article>
+
+        <article class="note" id="ops-activity">
+          <h2><a href="#ops-activity">The Agent activity page</a></h2>
+          <p>Each ticket-graph run writes one row when it ends: why it ran, how it ended, the gate's decision and reasons, the department, confidence and category, whether the draft was grounded or regenerated, how many precedents were offered, each step with its time, any errors by stage, and each model call with its tokens and cost. Rows are never updated. A run that crashes still writes its row, with the error and whatever calls it made before failing, so a crash costs money that is still shown.</p>
+          <p>The admin's Agent activity page is built on those rows: run counts and failures over 7 days, the share gated to a person, graph latency at p50 and p95, the median time of each step, and cost per model, above a filterable list of every run. The step medians answer the first question about a slow graph, which is where the time goes.</p>
+<figure class="diagram">
+<div class="diagram__scroll">
+<svg viewBox="0 0 760 262" role="img" aria-label="What one run row holds, and the activity page built from those rows">
+<defs><marker id="ah-activity" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="dg-head" d="M0,0 L10,5 L0,10 z"/></marker></defs>
+<rect class="dg-store" x="10" y="10" width="370" height="240" rx="10"/>
+<text class="dg-t" x="195" y="36" text-anchor="middle">One row per ticket-graph run</text>
+<text class="dg-s" x="30" y="62" text-anchor="start">why it ran: new ticket, department answer,</text>
+<text class="dg-s" x="44" y="83" text-anchor="start">redraft or command line</text>
+<text class="dg-s" x="30" y="104" text-anchor="start">how it ended: succeeded, no match,</text>
+<text class="dg-s" x="44" y="125" text-anchor="start">blocked or failed</text>
+<text class="dg-s" x="30" y="146" text-anchor="start">the gate&#x27;s outcome and review reasons</text>
+<text class="dg-s" x="30" y="167" text-anchor="start">department, confidence and category</text>
+<text class="dg-s" x="30" y="188" text-anchor="start">grounded, redrafted, precedents offered</text>
+<text class="dg-s" x="30" y="209" text-anchor="start">each step with its time; errors by stage</text>
+<text class="dg-s" x="30" y="230" text-anchor="start">each LLM call, with token and cost sums</text>
+<rect class="dg-box" x="420" y="10" width="330" height="240" rx="10"/>
+<text class="dg-t" x="585" y="36" text-anchor="middle">Agent activity page</text>
+<text class="dg-s" x="440" y="62" text-anchor="start">runs over 7 days, and failures</text>
+<text class="dg-s" x="440" y="88" text-anchor="start">share of runs gated to a person</text>
+<text class="dg-s" x="440" y="114" text-anchor="start">graph latency, p50 and p95</text>
+<text class="dg-s" x="440" y="140" text-anchor="start">slowest step, by median</text>
+<text class="dg-s" x="440" y="166" text-anchor="start">median time per step</text>
+<text class="dg-s" x="440" y="192" text-anchor="start">cost per model</text>
+<text class="dg-s" x="440" y="218" text-anchor="start">every run, filterable</text>
+<path class="dg-line" d="M380,130 L418,130" marker-end="url(#ah-activity)"/>
+</svg>
+</div>
+<figcaption>The run row is written once, when the run ends, and never updated. Admins can read it; only the service writes it. The page's summary reads the last 7 days of rows, up to 5,000 of them.</figcaption>
+</figure>
+<figure class="diagram">
+<a class="graph__link" href="assets/shots/activity.jpg" data-zoom><img class="graph__img" src="assets/shots/activity.jpg" width="960" height="600" loading="lazy" alt="The Agent activity page: run counts, latency, per-step medians and model cost"></a>
+<figcaption>The activity page over a week of demo traffic: 7 runs, no failures, 14% gated to a person, a median run of 21 s. Drafting is the slowest step at a 6.6 s median; the guards take milliseconds. The week's model cost was $0.0067 over 21 calls.</figcaption>
+</figure>
+        </article>
+
+        <article class="note" id="ops-stack">
+          <h2><a href="#ops-stack">The local stack</a></h2>
+          <p>One compose file brings up everything the API leans on locally: Mongo for chat history, Mailpit to catch outgoing mail, GreenMail as the support mailbox, n8n to read it and post each message to the API, Prometheus for metrics and alerts, and Airflow for the daily minting job, which calls the API rather than the database. Supabase, Qdrant, OpenRouter and LangSmith are outside it.</p>
+          <p>The compose services reach the API on the host, and the API reaches them on localhost. The project's name is pinned, because compose would otherwise name it after the folder, and a new name means new, empty volumes.</p>
+<figure class="diagram">
+<div class="diagram__scroll">
+<svg viewBox="0 0 760 300" role="img" aria-label="The local stack: the API in the middle, the compose services around it, hosted services below">
+<defs><marker id="ah-stack" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="dg-head" d="M0,0 L10,5 L0,10 z"/></marker></defs>
+<text class="dg-l" x="10" y="14" text-anchor="start">COMPOSE</text>
+<text class="dg-l" x="570" y="14" text-anchor="start">COMPOSE</text>
+<rect class="dg-box" x="10" y="24" width="180" height="52" rx="10"/>
+<text class="dg-t" x="100.0" y="46.0" text-anchor="middle">GreenMail</text>
+<text class="dg-s" x="100.0" y="63.0" text-anchor="middle">the support mailbox</text>
+<rect class="dg-box" x="10" y="96" width="180" height="52" rx="10"/>
+<text class="dg-t" x="100.0" y="118.0" text-anchor="middle">n8n</text>
+<text class="dg-s" x="100.0" y="135.0" text-anchor="middle">mail in, posted to the API</text>
+<rect class="dg-box" x="10" y="168" width="180" height="52" rx="10"/>
+<text class="dg-t" x="100.0" y="190.0" text-anchor="middle">Airflow</text>
+<text class="dg-s" x="100.0" y="207.0" text-anchor="middle">daily case minting</text>
+<rect class="dg-accent" x="290" y="96" width="180" height="52" rx="10"/>
+<text class="dg-t" x="380.0" y="118.0" text-anchor="middle">The API</text>
+<text class="dg-s" x="380.0" y="135.0" text-anchor="middle">port 8000</text>
+<rect class="dg-store" x="570" y="24" width="180" height="52" rx="10"/>
+<text class="dg-t" x="660.0" y="46.0" text-anchor="middle">Mongo</text>
+<text class="dg-s" x="660.0" y="63.0" text-anchor="middle">chat history</text>
+<rect class="dg-box" x="570" y="96" width="180" height="52" rx="10"/>
+<text class="dg-t" x="660.0" y="118.0" text-anchor="middle">Mailpit</text>
+<text class="dg-s" x="660.0" y="135.0" text-anchor="middle">catches sent mail</text>
+<rect class="dg-box" x="570" y="168" width="180" height="52" rx="10"/>
+<text class="dg-t" x="660.0" y="190.0" text-anchor="middle">Prometheus</text>
+<text class="dg-s" x="660.0" y="207.0" text-anchor="middle">metrics and alerts</text>
+<path class="dg-line" d="M100,76 L100,94" marker-end="url(#ah-stack)"/>
+<path class="dg-line" d="M190,122 L288,122" marker-end="url(#ah-stack)"/>
+<path class="dg-line" d="M190,194 L240,194 L240,136 L288,136" marker-end="url(#ah-stack)"/>
+<path class="dg-line" d="M470,110 L520,110 L520,50 L568,50" marker-end="url(#ah-stack)"/>
+<path class="dg-line" d="M470,122 L568,122" marker-end="url(#ah-stack)"/>
+<path class="dg-line" d="M568,194 L520,194 L520,136 L472,136" marker-end="url(#ah-stack)"/>
+<text class="dg-s" x="512" y="182" text-anchor="end">scrapes</text>
+<path class="dg-line" d="M380,148 L380,236" marker-end="url(#ah-stack)"/>
+<rect class="dg-box dg-dash" x="150" y="238" width="460" height="50" rx="10"/>
+<text class="dg-l" x="380" y="258" text-anchor="middle">OUTSIDE THE COMPOSE FILE</text>
+<text class="dg-s" x="380" y="278" text-anchor="middle">Supabase · Qdrant · OpenRouter · LangSmith</text>
+</svg>
+</div>
+<figcaption>The local services come up with one compose command. The compose project's name is pinned, because a new name means new, empty volumes: chat history and the n8n account and workflow would be gone.</figcaption>
+</figure>
+        </article>
+
+        <article class="note" id="ops-startup">
+          <h2><a href="#ops-startup">Start-up and shutdown</a></h2>
+          <p>The API's image is built in two stages. The first installs the locked dependencies and downloads the BM25 model, so a container never fetches it at start; the second copies the environment, the model files and the seed data, and runs as a non-root user. On start it clears the metrics folder, so counts from a previous container don't carry over.</p>
+          <p>Before the port opens, the app loads BM25 and the Presidio guards with their spaCy model, in a thread so the server can still be stopped during the load. A load that fails stops start-up. On shutdown the Qdrant, Supabase and Mongo clients are closed one at a time, so one failing to close doesn't leave the others open. Command-line tools share the same code and make exactly one event loop per process, since the cached database clients are bound to the loop that created them.</p>
+<figure class="diagram">
+<div class="diagram__scroll">
+<svg viewBox="0 0 760 176" role="img" aria-label="Start-up loads the models before the port opens; a failed load stops start-up">
+<defs><marker id="ah-startup" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="dg-head" d="M0,0 L10,5 L0,10 z"/></marker></defs>
+<rect class="dg-box" x="10" y="20" width="140" height="56" rx="10"/>
+<text class="dg-t" x="80.0" y="44.0" text-anchor="middle">Image built</text>
+<text class="dg-s" x="80.0" y="61.0" text-anchor="middle">BM25 baked in</text>
+<rect class="dg-box" x="170" y="20" width="140" height="56" rx="10"/>
+<text class="dg-t" x="240.0" y="44.0" text-anchor="middle">Process starts</text>
+<text class="dg-s" x="240.0" y="61.0" text-anchor="middle">metrics folder reset</text>
+<rect class="dg-box" x="330" y="20" width="140" height="56" rx="10"/>
+<text class="dg-t" x="400.0" y="44.0" text-anchor="middle">Warm-up</text>
+<text class="dg-s" x="400.0" y="61.0" text-anchor="middle">BM25, Presidio guards</text>
+<rect class="dg-accent" x="490" y="20" width="120" height="56" rx="10"/>
+<text class="dg-t" x="550.0" y="52.5" text-anchor="middle">Port opens</text>
+<rect class="dg-box" x="630" y="20" width="120" height="56" rx="10"/>
+<text class="dg-t" x="690.0" y="44.0" text-anchor="middle">Shutdown</text>
+<text class="dg-s" x="690.0" y="61.0" text-anchor="middle">each client closed</text>
+<path class="dg-line" d="M150,48 L168,48" marker-end="url(#ah-startup)"/>
+<path class="dg-line" d="M310,48 L328,48" marker-end="url(#ah-startup)"/>
+<path class="dg-line" d="M470,48 L488,48" marker-end="url(#ah-startup)"/>
+<path class="dg-line" d="M610,48 L628,48" marker-end="url(#ah-startup)"/>
+<path class="dg-line" d="M400,76 L400,114" marker-end="url(#ah-startup)"/>
+<text class="dg-s" x="408" y="100" text-anchor="start">a load fails</text>
+<rect class="dg-box dg-dash" x="330" y="116" width="140" height="48" rx="10"/>
+<text class="dg-t" x="400.0" y="136.0" text-anchor="middle">Start-up stops</text>
+<text class="dg-s" x="400.0" y="153.0" text-anchor="middle">the cause logged</text>
+</svg>
+</div>
+<figcaption>The models a request needs are loaded before the port opens, so the first complaint after a restart isn't the one that waits several seconds for spaCy. A model that won't load stops start-up rather than failing requests later.</figcaption>
+</figure>
+        </article>
+
+        <article class="note" id="ops-gaps">
+          <h2><a href="#ops-gaps">What is missing</a></h2>
+          <p>Nothing sends an alert anywhere. With no Alertmanager, a firing rule is visible only to someone looking at Prometheus. Logs go to the console and stop there: there is no log store to search, so tracing a request through its id means reading the output of the process that served it.</p>
+          <p>Only ticket runs keep their model calls one by one. Chat answers log their totals, and the escalation question, case minting, duplicate checks and email screening reach only the metrics. NeMo's rail checks are billed by OpenRouter but report no cost, so both the budget alert and the activity page understate the bill by their share.</p>
+<figure class="diagram">
+<div class="diagram__scroll">
+<svg viewBox="0 0 760 250" role="img" aria-label="Which features' LLM calls are counted in metrics and which are kept call by call">
+<defs><marker id="ah-gaps" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="dg-head" d="M0,0 L10,5 L0,10 z"/></marker></defs>
+<text class="dg-l" x="10" y="22" text-anchor="start">WHERE THE CALL COMES FROM</text>
+<text class="dg-l" x="320" y="22" text-anchor="start">IN METRICS</text>
+<text class="dg-l" x="500" y="22" text-anchor="start">KEPT CALL BY CALL</text>
+<rect class="dg-bar" x="10" y="34" width="740" height="1" rx="0"/>
+<text class="dg-t" x="10" y="56" text-anchor="start">Ticket graph</text>
+<text class="dg-s" x="320" y="56" text-anchor="start">tokens and cost</text>
+<text class="dg-crumb" x="500" y="56" text-anchor="start">every call, on its run row</text>
+<rect class="dg-bar" x="10" y="68" width="740" height="1" rx="0"/>
+<text class="dg-t" x="10" y="90" text-anchor="start">Chat answers</text>
+<text class="dg-s" x="320" y="90" text-anchor="start">tokens and cost</text>
+<text class="dg-s" x="500" y="90" text-anchor="start">totals in one log line</text>
+<rect class="dg-bar" x="10" y="102" width="740" height="1" rx="0"/>
+<text class="dg-t" x="10" y="124" text-anchor="start">Escalation question</text>
+<text class="dg-s" x="320" y="124" text-anchor="start">tokens and cost</text>
+<text class="dg-s" x="500" y="124" text-anchor="start">—</text>
+<rect class="dg-bar" x="10" y="136" width="740" height="1" rx="0"/>
+<text class="dg-t" x="10" y="158" text-anchor="start">Case minting and duplicate checks</text>
+<text class="dg-s" x="320" y="158" text-anchor="start">tokens and cost</text>
+<text class="dg-s" x="500" y="158" text-anchor="start">—</text>
+<rect class="dg-bar" x="10" y="170" width="740" height="1" rx="0"/>
+<text class="dg-t" x="10" y="192" text-anchor="start">Email screening</text>
+<text class="dg-s" x="320" y="192" text-anchor="start">tokens and cost</text>
+<text class="dg-s" x="500" y="192" text-anchor="start">—</text>
+<rect class="dg-bar" x="10" y="204" width="740" height="1" rx="0"/>
+<text class="dg-t" x="10" y="226" text-anchor="start">NeMo rail checks</text>
+<text class="dg-crumb" x="320" y="226" text-anchor="start">tokens only</text>
+<text class="dg-s" x="500" y="226" text-anchor="start">tokens, inside ticket runs</text>
+<rect class="dg-bar" x="10" y="238" width="740" height="1" rx="0"/>
+</svg>
+</div>
+<figcaption>Every feature's model calls reach the metrics, but only ticket runs keep them call by call. A costly chat answer shows up in the daily total and in one log line, not on any page.</figcaption>
+</figure>
+        </article>
+
+      <nav class="area__pager" aria-label="Pages">
+        <a href="evals.html">← Evals</a>
+        <a href="issues.html">Next: Issues and fixes →</a>
+      </nav>
+    </main>
+  </div>
+
+  <footer class="footer">
+    <p>Resolvr · built by Abhimanyu Dasarwar</p>
+  </footer>
+
+  <script type="module" src="engineering.js"></script>
+  <script type="module" src="zoom.js"></script>
+</body>
+</html>

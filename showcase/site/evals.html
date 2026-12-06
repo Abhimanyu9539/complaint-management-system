@@ -1,0 +1,579 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Evals — Resolvr engineering notes</title>
+  <meta name="description" content="How Resolvr is evaluated, note by note.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,500;9..144,600&family=Inter:wght@400;500;600&display=swap">
+  <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+
+  <header class="topbar">
+    <nav class="topbar__inner" aria-label="Site">
+      <a class="brand" href="index.html">Resolvr</a>
+      <ul class="topbar__links">
+        <li><a href="index.html">Project page</a></li>
+        <li><a href="engineering.html">Engineering notes</a></li>
+        <li><a href="issues.html">Issues and fixes</a></li>
+        <li><a href="https://github.com/Abhimanyu9539/complaint-management-system">GitHub</a></li>
+      </ul>
+    </nav>
+  </header>
+
+  <div class="notes">
+    <aside class="notes__side">
+      <details class="notes__toc" open>
+      <summary class="notes__navtitle">Contents</summary>
+      <nav class="notes__nav" aria-label="Engineering notes">
+        <ol class="notes__areas">
+          <li><a class="notes__area" href="engineering.html">Overview</a></li>
+          <li><a class="notes__area" href="ingestion.html">Ingestion</a></li>
+          <li><a class="notes__area" href="retrieval.html">Retrieval</a></li>
+          <li><a class="notes__area" href="orchestration.html">Orchestration</a></li>
+          <li><a class="notes__area" href="safety.html">Safety</a></li>
+          <li><a class="notes__area" href="review.html">Review and escalation</a></li>
+          <li><a class="notes__area" href="channels.html">Channels</a></li>
+          <li><a class="notes__area" href="flywheel.html">Data flywheel</a></li>
+          <li>
+            <a class="notes__area" href="evals.html" aria-current="page">Evals</a>
+            <ol class="notes__entries">
+              <li><a href="#evals-goldens">Five golden sets</a></li>
+              <li><a href="#evals-metrics">What is scored</a></li>
+              <li><a href="#evals-precision">Precision ranks, not noise</a></li>
+              <li><a href="#evals-legs">One leg per change</a></li>
+              <li><a href="#evals-noise">Judge noise, measured</a></li>
+              <li><a href="#evals-free">Checks with no judge</a></li>
+              <li><a href="#evals-records">Runs kept comparable</a></li>
+              <li><a href="#evals-decisions">What the evals decided</a></li>
+              <li><a href="#evals-open">Open questions</a></li>
+            </ol>
+          </li>
+          <li><a class="notes__area" href="operations.html">Operations</a></li>
+        </ol>
+        <a class="notes__out" href="issues.html">Issues and fixes →</a>
+      </nav>
+      </details>
+    </aside>
+
+    <main id="main" class="notes__main">
+      <header class="notes__head">
+        <p class="notes__kicker">Engineering notes · Area 8</p>
+        <h1>Evals</h1>
+        <p class="section__lede">The thresholds and settings on these pages were chosen on eval runs, not by feel. Five golden sets, scored with DeepEval and a pinned judge model, test retrieval, drafting, routing and the whole ticket graph through the production code. This page covers how the evals are built, how far a score can be trusted, and what they decided.</p>
+      </header>
+
+<figure class="diagram">
+<div class="diagram__scroll">
+<svg viewBox="0 0 760 150" role="img" aria-label="The eval loop: golden set, leg, judged metrics, result file, comparison">
+<defs><marker id="ah-evals" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="dg-head" d="M0,0 L10,5 L0,10 z"/></marker></defs>
+<rect class="dg-box" x="10" y="30" width="130" height="60" rx="10"/>
+<text class="dg-t" x="75.0" y="56.0" text-anchor="middle">Golden set</text>
+<text class="dg-s" x="75.0" y="73.0" text-anchor="middle">input + expected</text>
+<rect class="dg-box" x="162" y="30" width="130" height="60" rx="10"/>
+<text class="dg-t" x="227.0" y="56.0" text-anchor="middle">One leg</text>
+<text class="dg-s" x="227.0" y="73.0" text-anchor="middle">production code</text>
+<rect class="dg-box" x="314" y="30" width="130" height="60" rx="10"/>
+<text class="dg-t" x="379.0" y="56.0" text-anchor="middle">Judged metrics</text>
+<text class="dg-s" x="379.0" y="73.0" text-anchor="middle">DeepEval, pinned</text>
+<rect class="dg-box" x="466" y="30" width="130" height="60" rx="10"/>
+<text class="dg-t" x="531.0" y="56.0" text-anchor="middle">Result file</text>
+<text class="dg-s" x="531.0" y="73.0" text-anchor="middle">scores + settings</text>
+<rect class="dg-accent" x="618" y="30" width="132" height="60" rx="10"/>
+<text class="dg-t" x="684.0" y="56.0" text-anchor="middle">Compare</text>
+<text class="dg-s" x="684.0" y="73.0" text-anchor="middle">at least twice</text>
+<path class="dg-line" d="M140,60 L160,60" marker-end="url(#ah-evals)"/>
+<path class="dg-line" d="M292,60 L312,60" marker-end="url(#ah-evals)"/>
+<path class="dg-line" d="M444,60 L464,60" marker-end="url(#ah-evals)"/>
+<path class="dg-line" d="M596,60 L616,60" marker-end="url(#ah-evals)"/>
+<path class="dg-line dg-dash" d="M684,90 L684,118 L227,118 L227,92" marker-end="url(#ah-evals)"/>
+<text class="dg-s" x="456" y="136" text-anchor="middle">change one setting, run again</text>
+</svg>
+</div>
+<figcaption>How the settings on these pages were chosen. The legs call the production code, so a score describes what ships.</figcaption>
+</figure>
+
+        <article class="note" id="evals-goldens">
+          <h2><a href="#evals-goldens">Five golden sets</a></h2>
+          <p>A golden is a complaint or question paired with what a good answer reaches. The 30 policy goldens are complaints whose expected answers were written as agent-facing policy guidance, and they serve retrieval and drafting alike. The 30 case goldens each narrate one prior case, except 6 written to have no matching case. The ticket set is the policy set again, with the one or two departments each complaint may route to: 18 labels come from the department of the golden's source policy, and the 12 company-wide ones from the routing rules in the corpus's intake policy.</p>
+          <p>Two small sets cover narrower questions: 12 agent lookups, each with the corpus it should search, for the chat's intent routing, and 7 precedent goldens, one new complaint for each seed case that has a department answer, each with a different order number and wording.</p>
+<figure class="diagram">
+<div class="diagram__scroll">
+<svg viewBox="0 0 760 310" role="img" aria-label="The five golden sets and what each one tests">
+<defs><marker id="ah-goldens" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="dg-head" d="M0,0 L10,5 L0,10 z"/></marker></defs>
+<text class="dg-l" x="10" y="16" text-anchor="start">GOLDEN SETS</text>
+<text class="dg-l" x="750" y="16" text-anchor="end">WHAT THEY TEST</text>
+<rect class="dg-box" x="10" y="26" width="260" height="44" rx="10"/>
+<text class="dg-t" x="140.0" y="44.0" text-anchor="middle">Policy goldens · 30</text>
+<text class="dg-s" x="140.0" y="61.0" text-anchor="middle">a complaint and its expected answer</text>
+<rect class="dg-box" x="10" y="78" width="260" height="44" rx="10"/>
+<text class="dg-t" x="140.0" y="96.0" text-anchor="middle">Lookup questions · 12</text>
+<text class="dg-s" x="140.0" y="113.0" text-anchor="middle">an agent's question and its corpus</text>
+<rect class="dg-box" x="10" y="130" width="260" height="44" rx="10"/>
+<text class="dg-t" x="140.0" y="148.0" text-anchor="middle">Case goldens · 30</text>
+<text class="dg-s" x="140.0" y="165.0" text-anchor="middle">6 with no matching case, by design</text>
+<rect class="dg-box" x="10" y="182" width="260" height="44" rx="10"/>
+<text class="dg-t" x="140.0" y="200.0" text-anchor="middle">Ticket goldens · 30</text>
+<text class="dg-s" x="140.0" y="217.0" text-anchor="middle">the policy set + allowed departments</text>
+<rect class="dg-box" x="10" y="234" width="260" height="44" rx="10"/>
+<text class="dg-t" x="140.0" y="252.0" text-anchor="middle">Precedent goldens · 7</text>
+<text class="dg-s" x="140.0" y="269.0" text-anchor="middle">one per case with a department answer</text>
+<rect class="dg-store" x="480" y="26" width="270" height="34" rx="10"/>
+<text class="dg-t" x="615.0" y="47.5" text-anchor="middle">Policy retrieval</text>
+<rect class="dg-store" x="480" y="66" width="270" height="34" rx="10"/>
+<text class="dg-t" x="615.0" y="87.5" text-anchor="middle">Drafting quality</text>
+<rect class="dg-store" x="480" y="106" width="270" height="34" rx="10"/>
+<text class="dg-t" x="615.0" y="127.5" text-anchor="middle">Chat intent: complaint or lookup</text>
+<rect class="dg-store" x="480" y="146" width="270" height="34" rx="10"/>
+<text class="dg-t" x="615.0" y="167.5" text-anchor="middle">Case retrieval</text>
+<rect class="dg-store" x="480" y="186" width="270" height="34" rx="10"/>
+<text class="dg-t" x="615.0" y="207.5" text-anchor="middle">Routing to a department</text>
+<rect class="dg-store" x="480" y="226" width="270" height="34" rx="10"/>
+<text class="dg-t" x="615.0" y="247.5" text-anchor="middle">The ticket graph, end to end</text>
+<rect class="dg-store" x="480" y="266" width="270" height="34" rx="10"/>
+<text class="dg-t" x="615.0" y="287.5" text-anchor="middle">Earlier answers as guidance</text>
+<path class="dg-line" d="M270,48 C375,48 375,43 478,43" marker-end="url(#ah-goldens)"/>
+<path class="dg-line" d="M270,48 C375,48 375,83 478,83" marker-end="url(#ah-goldens)"/>
+<path class="dg-line" d="M270,48 C375,48 375,123 478,123" marker-end="url(#ah-goldens)"/>
+<path class="dg-line" d="M270,100 C375,100 375,123 478,123" marker-end="url(#ah-goldens)"/>
+<path class="dg-line" d="M270,152 C375,152 375,163 478,163" marker-end="url(#ah-goldens)"/>
+<path class="dg-line" d="M270,204 C375,204 375,203 478,203" marker-end="url(#ah-goldens)"/>
+<path class="dg-line" d="M270,204 C375,204 375,243 478,243" marker-end="url(#ah-goldens)"/>
+<path class="dg-line" d="M270,256 C375,256 375,283 478,283" marker-end="url(#ah-goldens)"/>
+</svg>
+</div>
+<figcaption>The policy goldens do the most work: the same 30 complaints test retrieval, drafting and the chat's intent routing, and with department labels added they become the ticket set.</figcaption>
+</figure>
+        </article>
+
+        <article class="note" id="evals-metrics">
+          <h2><a href="#evals-metrics">What is scored, and the bar each must clear</a></h2>
+          <p>Scoring uses DeepEval. Retrieval gets contextual precision and recall: are the relevant chunks ranked above the others, and does the retrieved set cover what the expected answer needs? A draft gets faithfulness, answer relevancy and correctness. Faithfulness is scored against what the model actually saw: context cut by the token budget never reached the drafter, so it can't count against it.</p>
+          <p>Correctness is a G-Eval with its own criteria, because "correct" is domain-specific here: the same coverage decision, the same remedy and the same checks as the reference, with no penalty for different wording, order or length. The goldens are written in one voice, and a draft mustn't lose points for using another. Contextual relevancy is switched off: over 800-token policy chunks it marks a correct retrieval down for boilerplate the chunk can't avoid carrying.</p>
+<figure class="diagram">
+<div class="diagram__scroll">
+<svg viewBox="0 0 760 302" role="img" aria-label="The DeepEval metrics, what each asks, and the score each must reach">
+<defs><marker id="ah-metrics" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="dg-head" d="M0,0 L10,5 L0,10 z"/></marker></defs>
+<text class="dg-l" x="690" y="16" text-anchor="middle">PASS AT</text>
+<text class="dg-l" x="10" y="16" text-anchor="start">RETRIEVAL</text>
+<rect class="dg-box" x="10" y="26" width="740" height="30" rx="8"/>
+<text class="dg-t" x="24" y="46" text-anchor="start">Contextual precision</text>
+<text class="dg-s" x="220" y="46" text-anchor="start">are the relevant chunks ranked above the rest?</text>
+<rect class="dg-accent" x="660" y="31" width="60" height="20" rx="6"/>
+<text class="dg-m" x="690" y="45" text-anchor="middle">0.7</text>
+<rect class="dg-box" x="10" y="62" width="740" height="30" rx="8"/>
+<text class="dg-t" x="24" y="82" text-anchor="start">Contextual recall</text>
+<text class="dg-s" x="220" y="82" text-anchor="start">does the context cover what the answer needs?</text>
+<rect class="dg-accent" x="660" y="67" width="60" height="20" rx="6"/>
+<text class="dg-m" x="690" y="81" text-anchor="middle">0.7</text>
+<text class="dg-l" x="10" y="114" text-anchor="start">GENERATION</text>
+<rect class="dg-box" x="10" y="124" width="740" height="30" rx="8"/>
+<text class="dg-t" x="24" y="144" text-anchor="start">Faithfulness</text>
+<text class="dg-s" x="220" y="144" text-anchor="start">is every claim backed by what the model saw?</text>
+<rect class="dg-accent" x="660" y="129" width="60" height="20" rx="6"/>
+<text class="dg-m" x="690" y="143" text-anchor="middle">0.8</text>
+<rect class="dg-box" x="10" y="160" width="740" height="30" rx="8"/>
+<text class="dg-t" x="24" y="180" text-anchor="start">Answer relevancy</text>
+<text class="dg-s" x="220" y="180" text-anchor="start">does the draft address the complaint?</text>
+<rect class="dg-accent" x="660" y="165" width="60" height="20" rx="6"/>
+<text class="dg-m" x="690" y="179" text-anchor="middle">0.7</text>
+<rect class="dg-box" x="10" y="196" width="740" height="30" rx="8"/>
+<text class="dg-t" x="24" y="216" text-anchor="start">Correctness, G-Eval</text>
+<text class="dg-s" x="220" y="216" text-anchor="start">does it reach the reference's conclusions?</text>
+<rect class="dg-accent" x="660" y="201" width="60" height="20" rx="6"/>
+<text class="dg-m" x="690" y="215" text-anchor="middle">0.7</text>
+<text class="dg-l" x="10" y="248" text-anchor="start">SWITCHED OFF</text>
+<rect class="dg-box dg-dash" x="10" y="258" width="740" height="30" rx="8"/>
+<text class="dg-t" x="24" y="278" text-anchor="start">Contextual relevancy</text>
+<text class="dg-s" x="220" y="278" text-anchor="start">marks down boilerplate inside a correct chunk</text>
+<rect class="dg-store" x="660" y="263" width="60" height="20" rx="6"/>
+<text class="dg-m" x="690" y="277" text-anchor="middle">off</text>
+</svg>
+</div>
+<figcaption>Faithfulness has the highest bar: an invented entitlement is the failure that costs most.</figcaption>
+</figure>
+        </article>
+
+        <article class="note" id="evals-precision">
+          <h2><a href="#evals-precision">Precision ranks, it doesn't count noise</a></h2>
+          <p>Contextual precision averages precision only at the positions that hold a relevant chunk, so it measures ranking, not how much of the context is noise. Two things follow. Irrelevant chunks below the last relevant one cost nothing: deleting about 4 of them from a 20-chunk run left the score unchanged to four decimals. And the score falls as more chunks are kept, mechanically, because a relevant chunk recovered far down the list adds a low value to the average. The metric charges for exactly the recall that was gained.</p>
+          <p>So precision is compared only at a fixed chunk count, and the cost of a bigger context is judged by its tokens and by how many of its chunks are relevant. This misled the tuning once; see <a href="issues.html#issue-precision">a precision score that fell as recall rose</a>.</p>
+<figure class="diagram">
+<div class="diagram__scroll">
+<svg viewBox="0 0 760 206" role="img" aria-label="Contextual precision averages precision only at the ranks that hold a relevant chunk">
+<defs><marker id="ah-map" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="dg-head" d="M0,0 L10,5 L0,10 z"/></marker></defs>
+<rect class="dg-accent" x="10" y="8" width="14" height="14" rx="3"/>
+<text class="dg-s" x="30" y="19" text-anchor="start">relevant</text>
+<rect class="dg-box" x="100" y="8" width="14" height="14" rx="3"/>
+<text class="dg-s" x="120" y="19" text-anchor="start">not relevant</text>
+<rect class="dg-accent" x="10" y="62" width="30" height="30" rx="5"/>
+<text class="dg-s" x="25" y="108" text-anchor="middle">1</text>
+<text class="dg-m" x="25" y="54" text-anchor="middle">1/1</text>
+<rect class="dg-accent" x="46" y="62" width="30" height="30" rx="5"/>
+<text class="dg-s" x="61" y="108" text-anchor="middle">2</text>
+<text class="dg-m" x="61" y="54" text-anchor="middle">2/2</text>
+<rect class="dg-accent" x="82" y="62" width="30" height="30" rx="5"/>
+<text class="dg-s" x="97" y="108" text-anchor="middle">3</text>
+<text class="dg-m" x="97" y="54" text-anchor="middle">3/3</text>
+<rect class="dg-accent" x="118" y="62" width="30" height="30" rx="5"/>
+<text class="dg-s" x="133" y="108" text-anchor="middle">4</text>
+<text class="dg-m" x="133" y="54" text-anchor="middle">4/4</text>
+<rect class="dg-box" x="154" y="62" width="30" height="30" rx="5"/>
+<text class="dg-s" x="169" y="108" text-anchor="middle">5</text>
+<rect class="dg-accent" x="190" y="62" width="30" height="30" rx="5"/>
+<text class="dg-s" x="205" y="108" text-anchor="middle">6</text>
+<text class="dg-m" x="205" y="54" text-anchor="middle">5/6</text>
+<rect class="dg-box" x="226" y="62" width="30" height="30" rx="5"/>
+<text class="dg-s" x="241" y="108" text-anchor="middle">7</text>
+<rect class="dg-accent" x="262" y="62" width="30" height="30" rx="5"/>
+<text class="dg-s" x="277" y="108" text-anchor="middle">8</text>
+<text class="dg-m" x="277" y="54" text-anchor="middle">6/8</text>
+<rect class="dg-box" x="298" y="62" width="30" height="30" rx="5"/>
+<text class="dg-s" x="313" y="108" text-anchor="middle">9</text>
+<rect class="dg-box" x="334" y="62" width="30" height="30" rx="5"/>
+<text class="dg-s" x="349" y="108" text-anchor="middle">10</text>
+<rect class="dg-box" x="370" y="62" width="30" height="30" rx="5"/>
+<text class="dg-s" x="385" y="108" text-anchor="middle">11</text>
+<rect class="dg-box" x="406" y="62" width="30" height="30" rx="5"/>
+<text class="dg-s" x="421" y="108" text-anchor="middle">12</text>
+<rect class="dg-accent" x="442" y="62" width="30" height="30" rx="5"/>
+<text class="dg-s" x="457" y="108" text-anchor="middle">13</text>
+<text class="dg-m" x="457" y="54" text-anchor="middle">7/13</text>
+<rect class="dg-box" x="478" y="62" width="30" height="30" rx="5"/>
+<text class="dg-s" x="493" y="108" text-anchor="middle">14</text>
+<rect class="dg-box" x="514" y="62" width="30" height="30" rx="5"/>
+<text class="dg-s" x="529" y="108" text-anchor="middle">15</text>
+<rect class="dg-box" x="550" y="62" width="30" height="30" rx="5"/>
+<text class="dg-s" x="565" y="108" text-anchor="middle">16</text>
+<rect class="dg-box" x="586" y="62" width="30" height="30" rx="5"/>
+<text class="dg-s" x="601" y="108" text-anchor="middle">17</text>
+<rect class="dg-box" x="622" y="62" width="30" height="30" rx="5"/>
+<text class="dg-s" x="637" y="108" text-anchor="middle">18</text>
+<rect class="dg-box" x="658" y="62" width="30" height="30" rx="5"/>
+<text class="dg-s" x="673" y="108" text-anchor="middle">19</text>
+<rect class="dg-box" x="694" y="62" width="30" height="30" rx="5"/>
+<text class="dg-s" x="709" y="108" text-anchor="middle">20</text>
+<rect class="dg-line dg-dash" x="438" y="34" width="38" height="62" rx="7"/>
+<path class="dg-line" d="M478,120 L478,126 L724,126 L724,120"/>
+<text class="dg-s" x="601.0" y="144" text-anchor="middle">below the last relevant chunk: free</text>
+<text class="dg-m" x="10" y="176" text-anchor="start">12 kept: the mean of 1, 1, 1, 1, 0.83 and 0.75 is 0.93</text>
+<text class="dg-m" x="10" y="196" text-anchor="start">13 kept, one more relevant chunk: 7/13 = 0.54 joins the mean, which falls to 0.87</text>
+</svg>
+</div>
+<figcaption>An illustration with made-up ranks. Keeping a 13th chunk recovers a relevant one, the context gets better, and the score falls.</figcaption>
+</figure>
+        </article>
+
+        <article class="note" id="evals-legs">
+          <h2><a href="#evals-legs">One leg per change</a></h2>
+          <p>Each setup is wired as its own leg and reduced to one interface: query in and ranked chunks out, or complaint in and the draft with the context it saw out. On each corpus there are dense, sparse and hybrid legs, run on the raw complaint with no rewriting and no filter at the retriever's default depth, 20 for policies and 4 for cases. That keeps legs comparable within a corpus, though not across the two. Policies also have dense and hybrid legs with reranking, and the production-path leg runs the graph's own steps: the analysis with its rewrites, the searches, the merge and the single rerank.</p>
+          <p>The reranking switch is passed to each leg explicitly rather than read from the environment, so flipping the environment setting can't quietly turn a baseline into a second copy of the reranked leg. Three legs score drafts: the policy branch end to end, the compiled ticket graph, which computes everything and writes nothing, and the same graph with precedents switched off and then on.</p>
+<figure class="diagram">
+<div class="diagram__scroll">
+<svg viewBox="0 0 760 270" role="img" aria-label="The retrieval and drafting legs, with the number of runs kept for each">
+<defs><marker id="ah-legs" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="dg-head" d="M0,0 L10,5 L0,10 z"/></marker></defs>
+<text class="dg-l" x="10" y="16" text-anchor="start">RETRIEVAL LEGS: RUNS KEPT</text>
+<text class="dg-s" x="205" y="38" text-anchor="middle">Dense</text>
+<text class="dg-s" x="305" y="38" text-anchor="middle">Sparse</text>
+<text class="dg-s" x="405" y="38" text-anchor="middle">Hybrid</text>
+<text class="dg-s" x="505" y="38" text-anchor="middle">Dense +</text>
+<text class="dg-s" x="505" y="52" text-anchor="middle">rerank</text>
+<text class="dg-s" x="605" y="38" text-anchor="middle">Hybrid +</text>
+<text class="dg-s" x="605" y="52" text-anchor="middle">rerank</text>
+<text class="dg-s" x="705" y="38" text-anchor="middle">Production</text>
+<text class="dg-s" x="705" y="52" text-anchor="middle">path</text>
+<text class="dg-t" x="10" y="93" text-anchor="start">Policies</text>
+<rect class="dg-box" x="160" y="66" width="90" height="42" rx="8"/>
+<text class="dg-m" x="205" y="92" text-anchor="middle">8</text>
+<rect class="dg-box" x="260" y="66" width="90" height="42" rx="8"/>
+<text class="dg-m" x="305" y="92" text-anchor="middle">0</text>
+<rect class="dg-box" x="360" y="66" width="90" height="42" rx="8"/>
+<text class="dg-m" x="405" y="92" text-anchor="middle">1</text>
+<rect class="dg-box" x="460" y="66" width="90" height="42" rx="8"/>
+<text class="dg-m" x="505" y="92" text-anchor="middle">12</text>
+<rect class="dg-box" x="560" y="66" width="90" height="42" rx="8"/>
+<text class="dg-m" x="605" y="92" text-anchor="middle">11</text>
+<rect class="dg-accent" x="660" y="66" width="90" height="42" rx="8"/>
+<text class="dg-m" x="705" y="92" text-anchor="middle">12</text>
+<text class="dg-t" x="10" y="145" text-anchor="start">Cases</text>
+<rect class="dg-box" x="160" y="118" width="90" height="42" rx="8"/>
+<text class="dg-m" x="205" y="144" text-anchor="middle">1</text>
+<rect class="dg-box" x="260" y="118" width="90" height="42" rx="8"/>
+<text class="dg-m" x="305" y="144" text-anchor="middle">0</text>
+<rect class="dg-box" x="360" y="118" width="90" height="42" rx="8"/>
+<text class="dg-m" x="405" y="144" text-anchor="middle">2</text>
+<rect class="dg-box dg-dash" x="460" y="118" width="90" height="42" rx="8"/>
+<rect class="dg-box dg-dash" x="560" y="118" width="90" height="42" rx="8"/>
+<rect class="dg-box" x="660" y="118" width="90" height="42" rx="8"/>
+<text class="dg-m" x="705" y="144" text-anchor="middle">0</text>
+<text class="dg-l" x="10" y="200" text-anchor="start">DRAFTING LEGS: RUNS KEPT</text>
+<rect class="dg-box" x="10" y="210" width="180" height="50" rx="10"/>
+<text class="dg-t" x="100.0" y="231.0" text-anchor="middle">Policy branch</text>
+<text class="dg-s" x="100.0" y="248.0" text-anchor="middle">analysis, search, draft</text>
+<rect class="dg-store" x="196" y="220" width="44" height="30" rx="6"/>
+<text class="dg-m" x="218" y="240" text-anchor="middle">5</text>
+<rect class="dg-box" x="260" y="210" width="180" height="50" rx="10"/>
+<text class="dg-t" x="350.0" y="231.0" text-anchor="middle">Ticket graph</text>
+<text class="dg-s" x="350.0" y="248.0" text-anchor="middle">computes, writes nothing</text>
+<rect class="dg-store" x="446" y="220" width="44" height="30" rx="6"/>
+<text class="dg-m" x="468" y="240" text-anchor="middle">4</text>
+<rect class="dg-box" x="510" y="210" width="180" height="50" rx="10"/>
+<text class="dg-t" x="600.0" y="231.0" text-anchor="middle">Precedents</text>
+<text class="dg-s" x="600.0" y="248.0" text-anchor="middle">switched off, then on</text>
+<rect class="dg-store" x="696" y="220" width="44" height="30" rx="6"/>
+<text class="dg-m" x="718" y="240" text-anchor="middle">2</text>
+</svg>
+</div>
+<figcaption>Each cell is a leg, with the runs kept on disk. The sparse legs and the case production path have no kept run; the case legs are the thinnest evidence here.</figcaption>
+</figure>
+        </article>
+
+        <article class="note" id="evals-noise">
+          <h2><a href="#evals-noise">Judge noise, measured</a></h2>
+          <p>The judge is a model, so the same run scores differently twice. With the settings and goldens unchanged, seven runs of the production path at 12 chunks scored a recall between 0.882 and 0.935, and a precision between 0.805 and 0.855. A difference of 0.05 or less is treated as noise, and any real comparison runs at least twice. That is how 12 chunks won over 10: 10 missed the 0.90 recall bar on both its runs, and the worst single golden rose from 0.43 to 0.57.</p>
+          <p>Single goldens swing further than averages. One golden's answer relevancy went from 1.00 to 0.38 between two runs of the same setup, so averages are read, not single goldens. The judge's written reasons are kept with every score, and they are what explain a miss. Run time says nothing about performance: identical inputs have taken 89 seconds and 224.</p>
+<figure class="diagram">
+<div class="diagram__scroll">
+<svg viewBox="0 0 760 190" role="img" aria-label="Recall of the production path over repeated runs: two runs keeping 10 chunks, seven keeping 12">
+<defs><marker id="ah-noise" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="dg-head" d="M0,0 L10,5 L0,10 z"/></marker></defs>
+<rect class="dg-store" x="311.6" y="104" width="284.3" height="32" rx="6"/>
+<path class="dg-line dg-dash" d="M408.2,30 L408.2,160"/>
+<text class="dg-s" x="408.2" y="20" text-anchor="middle">the 0.90 bar</text>
+<text class="dg-t" x="10" y="60" text-anchor="start">Keep 10 chunks</text>
+<text class="dg-s" x="10" y="76" text-anchor="start">2 runs</text>
+<text class="dg-t" x="10" y="120" text-anchor="start">Keep 12 chunks</text>
+<text class="dg-s" x="10" y="136" text-anchor="start">7 runs</text>
+<path class="dg-line" d="M140,160 L730,160"/>
+<circle class="dg-box" cx="381.4" cy="64" r="6"><title>Recall 0.895</title></circle>
+<circle class="dg-box" cx="199.0" cy="64" r="6"><title>Recall 0.861</title></circle>
+<circle class="dg-fill" cx="445.7" cy="120" r="6"><title>Recall 0.907</title></circle>
+<circle class="dg-fill" cx="429.6" cy="120" r="6"><title>Recall 0.904</title></circle>
+<circle class="dg-fill" cx="445.7" cy="112" r="6"><title>Recall 0.907</title></circle>
+<circle class="dg-fill" cx="531.5" cy="120" r="6"><title>Recall 0.923</title></circle>
+<circle class="dg-fill" cx="311.6" cy="120" r="6"><title>Recall 0.882</title></circle>
+<circle class="dg-fill" cx="558.4" cy="120" r="6"><title>Recall 0.928</title></circle>
+<circle class="dg-fill" cx="595.9" cy="120" r="6"><title>Recall 0.935</title></circle>
+<path class="dg-line" d="M193.6,156 L193.6,164"/>
+<text class="dg-s" x="193.6" y="180" text-anchor="middle">0.86</text>
+<path class="dg-line" d="M300.9,156 L300.9,164"/>
+<text class="dg-s" x="300.9" y="180" text-anchor="middle">0.88</text>
+<path class="dg-line" d="M408.2,156 L408.2,164"/>
+<text class="dg-s" x="408.2" y="180" text-anchor="middle">0.90</text>
+<path class="dg-line" d="M515.5,156 L515.5,164"/>
+<text class="dg-s" x="515.5" y="180" text-anchor="middle">0.92</text>
+<path class="dg-line" d="M622.7,156 L622.7,164"/>
+<text class="dg-s" x="622.7" y="180" text-anchor="middle">0.94</text>
+<path class="dg-line" d="M730.0,156 L730.0,164"/>
+<text class="dg-s" x="730.0" y="180" text-anchor="middle">0.96</text>
+<text class="dg-s" x="609.9" y="124" text-anchor="start">spread 0.053</text>
+</svg>
+</div>
+<figcaption>Contextual recall of the production path on the 30 policy goldens, same judge. Seven runs of one setting spread over 0.053, which is why a gap of 0.05 or less counts as noise.</figcaption>
+</figure>
+        </article>
+
+        <article class="note" id="evals-free">
+          <h2><a href="#evals-free">Checks that need no judge</a></h2>
+          <p>Some failures are too plain to need a judge, so they are counted straight from the output and cost nothing once the draft exists. Citation health counts drafts that cite nothing and drafts that cite a source they weren't given. The ticket-graph run also prints a guard line: drafts that passed the output guard first time, passed after a retry, stayed ungrounded or became holding replies, inputs the guard blocked, and tickets where a step failed. On the baseline, all 30 passed the guard first time and none cited badly.</p>
+          <p>Routing is plain accuracy too. The classifier runs once per ticket golden and must put an allowed department first. The run reports top-1 and top-2 accuracy, the mean confidence when right and when wrong, and how many fall below the review floor, and it fails under 80% top-1. The chat's intent check is plain asserts on the cheaper model: the 30 policy complaints must stay complaints, and the 12 lookups must reach the lookup lane with the right corpus.</p>
+<figure class="diagram">
+<div class="diagram__scroll">
+<svg viewBox="0 0 760 206" role="img" aria-label="Checks counted from the output with no judge, and their last recorded results">
+<defs><marker id="ah-free" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="dg-head" d="M0,0 L10,5 L0,10 z"/></marker></defs>
+<text class="dg-l" x="10" y="16" text-anchor="start">CHECK</text>
+<text class="dg-l" x="190" y="16" text-anchor="start">WHAT IT COUNTS</text>
+<text class="dg-l" x="750" y="16" text-anchor="end">LAST RESULT</text>
+<rect class="dg-box" x="10" y="26" width="740" height="36" rx="8"/>
+<text class="dg-t" x="24" y="49" text-anchor="start">Citation health</text>
+<text class="dg-s" x="190" y="49" text-anchor="start">drafts citing nothing, or a source they weren't given</text>
+<rect class="dg-accent" x="610" y="32" width="132" height="24" rx="6"/>
+<text class="dg-m" x="676" y="48" text-anchor="middle">0 of 30</text>
+<rect class="dg-box" x="10" y="70" width="740" height="36" rx="8"/>
+<text class="dg-t" x="24" y="93" text-anchor="start">Guard line</text>
+<text class="dg-s" x="190" y="93" text-anchor="start">first-time passes, retries, ungrounded, holding replies, blocks, failures</text>
+<rect class="dg-accent" x="610" y="76" width="132" height="24" rx="6"/>
+<text class="dg-m" x="676" y="92" text-anchor="middle">30 of 30 first time</text>
+<rect class="dg-box" x="10" y="114" width="740" height="36" rx="8"/>
+<text class="dg-t" x="24" y="137" text-anchor="start">Department routing</text>
+<text class="dg-s" x="190" y="137" text-anchor="start">an allowed department first, or in the top two</text>
+<rect class="dg-accent" x="610" y="120" width="132" height="24" rx="6"/>
+<text class="dg-m" x="676" y="136" text-anchor="middle">27 and 30 of 30</text>
+<rect class="dg-box" x="10" y="158" width="740" height="36" rx="8"/>
+<text class="dg-t" x="24" y="181" text-anchor="start">Chat intent</text>
+<text class="dg-s" x="190" y="181" text-anchor="start">complaints stay complaints; lookups reach the right corpus</text>
+<rect class="dg-store dg-dash" x="610" y="164" width="132" height="24" rx="6"/>
+<text class="dg-s" x="676" y="180" text-anchor="middle">not recorded</text>
+</svg>
+</div>
+<figcaption>Counted straight from the output. Routing is the gpt-6-luna run; the intent check's last result wasn't written down.</figcaption>
+</figure>
+        </article>
+
+        <article class="note" id="evals-records">
+          <h2><a href="#evals-records">Runs kept cheap and comparable</a></h2>
+          <p>Every run writes its own timestamped result file, holding the scores, the judge's reasons, the cost and the settings that produced them: the golden set, the judge, the drafting model, the prompt version, the chunk count and any switch the leg flips. A score can always be traced back to what made it, and parallel runs can't overwrite each other; 65 runs are kept. The judge is pinned in code and reached through OpenRouter. Scores from different judges aren't compared, so a comparison with an older run starts by running the old setup again under the current judge.</p>
+          <p>Evals stay out of the normal test suite, so an ordinary test run never spends judge tokens, and collecting them without running is free: 240 retrieval tests across 8 legs prove the imports resolve. The costs are small but real. With the earlier judge, a production-path retrieval run cost about $0.33 and a drafting run about $0.52; with gpt-6-luna as the judge, a drafting run costs about $0.08. Concurrency is capped, because OpenRouter reserves credit for every request in flight and refused runs at the default of 10.</p>
+<figure class="diagram">
+<div class="diagram__scroll">
+<svg viewBox="0 0 760 216" role="img" aria-label="What one result file records: the settings that produced it and what it scored">
+<defs><marker id="ah-record" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="dg-head" d="M0,0 L10,5 L0,10 z"/></marker></defs>
+<rect class="dg-box" x="10" y="10" width="740" height="196" rx="12"/>
+<text class="dg-t" x="30" y="36" text-anchor="start">One result file: 3 October 2026, 18:07</text>
+<rect class="dg-bar" x="22" y="48" width="716" height="1"/>
+<text class="dg-l" x="30" y="70" text-anchor="start">THE SETTINGS THAT MADE IT</text>
+<text class="dg-l" x="400" y="70" text-anchor="start">WHAT IT SCORED</text>
+<text class="dg-s" x="30" y="94" text-anchor="start">Golden set</text>
+<text class="dg-m" x="170" y="94" text-anchor="start">precedent goldens, 7</text>
+<text class="dg-s" x="400" y="94" text-anchor="start">Correctness</text>
+<text class="dg-m" x="560" y="94" text-anchor="start">0.70</text>
+<text class="dg-s" x="30" y="113" text-anchor="start">Drafting model</text>
+<text class="dg-m" x="170" y="113" text-anchor="start">gpt-6-luna</text>
+<text class="dg-s" x="400" y="113" text-anchor="start">Faithfulness</text>
+<text class="dg-m" x="560" y="113" text-anchor="start">0.83</text>
+<text class="dg-s" x="30" y="132" text-anchor="start">Prompt</text>
+<text class="dg-m" x="170" y="132" text-anchor="start">customer reply, v3</text>
+<text class="dg-s" x="400" y="132" text-anchor="start">Answer relevancy</text>
+<text class="dg-m" x="560" y="132" text-anchor="start">1.00</text>
+<text class="dg-s" x="30" y="151" text-anchor="start">Judge</text>
+<text class="dg-m" x="170" y="151" text-anchor="start">gpt-6-luna</text>
+<text class="dg-s" x="400" y="151" text-anchor="start">Passing every metric</text>
+<text class="dg-m" x="560" y="151" text-anchor="start">3 of 7 goldens</text>
+<text class="dg-s" x="30" y="170" text-anchor="start">Policy chunks kept</text>
+<text class="dg-m" x="170" y="170" text-anchor="start">12</text>
+<text class="dg-s" x="400" y="170" text-anchor="start">Judge cost</text>
+<text class="dg-m" x="560" y="170" text-anchor="start">$0.016</text>
+<text class="dg-s" x="30" y="189" text-anchor="start">Precedents</text>
+<text class="dg-m" x="170" y="189" text-anchor="start">on, at 0.70</text>
+<text class="dg-s" x="400" y="189" text-anchor="start">Run time</text>
+<text class="dg-m" x="560" y="189" text-anchor="start">43 s</text>
+</svg>
+</div>
+<figcaption>The precedents run with the switch on. Each score is stored with the judge's written reason, per golden.</figcaption>
+</figure>
+        </article>
+
+        <article class="note" id="evals-decisions">
+          <h2><a href="#evals-decisions">What the evals decided</a></h2>
+          <p>Most settings on these pages trace back to a run, and each is described where it lives: the chunk count under <a href="retrieval.html#retrieval-evals">settings chosen on eval runs</a>, the policy gate under <a href="retrieval.html#retrieval-gate">the relevance gate</a>, the confidence floor under <a href="review.html#review-gate">the review gate</a>, earlier answers under <a href="review.html#review-precedents">earlier answers as guidance</a>, and the judged rails under <a href="safety.html#safety-rails">LLM-judged rails</a>.</p>
+          <p>Both models moved to gpt-6-luna after two ticket-graph runs per side: correctness about 0.05 higher and relevancy about 0.06 lower, both at the edge of judge noise, at a fraction of the price. One result is reported rather than acted on. Hybrid search scored about the same as dense search alone, and it stays for the exact identifiers real complaints carry, which the goldens don't test.</p>
+<figure class="diagram">
+<div class="diagram__scroll">
+<svg viewBox="0 0 760 346" role="img" aria-label="Settings the evals decided, each with its evidence">
+<defs><marker id="ah-decide" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="dg-head" d="M0,0 L10,5 L0,10 z"/></marker></defs>
+<text class="dg-l" x="10" y="16" text-anchor="start">DECISION</text>
+<text class="dg-l" x="290" y="16" text-anchor="start">THE EVIDENCE</text>
+<rect class="dg-accent" x="10" y="26" width="260" height="32" rx="8"/>
+<text class="dg-m" x="24" y="47" text-anchor="start">Keep 12 policy chunks</text>
+<path class="dg-line" d="M270,42 L284,42" marker-end="url(#ah-decide)"/>
+<text class="dg-s" x="292" y="47" text-anchor="start">recall 0.905 against 0.878 at 10; worst golden 0.57 against 0.43</text>
+<rect class="dg-accent" x="10" y="66" width="260" height="32" rx="8"/>
+<text class="dg-m" x="24" y="87" text-anchor="start">Policy gate at 0.50</text>
+<path class="dg-line" d="M270,82 L284,82" marker-end="url(#ah-decide)"/>
+<text class="dg-s" x="292" y="87" text-anchor="start">lowest real best score 0.539; off-topic complaints up to 0.50</text>
+<rect class="dg-accent" x="10" y="106" width="260" height="32" rx="8"/>
+<text class="dg-m" x="24" y="127" text-anchor="start">Case floor 0.50, guidance 0.70</text>
+<path class="dg-line" d="M270,122 L284,122" marker-end="url(#ah-decide)"/>
+<text class="dg-s" x="292" y="127" text-anchor="start">intended cases 0.84 to 0.96; best wrong case 0.44</text>
+<rect class="dg-accent" x="10" y="146" width="260" height="32" rx="8"/>
+<text class="dg-m" x="24" y="167" text-anchor="start">Review below 60% confidence</text>
+<path class="dg-line" d="M270,162 L284,162" marker-end="url(#ah-decide)"/>
+<text class="dg-s" x="292" y="167" text-anchor="start">mean confidence 72% when right, 60% when wrong</text>
+<rect class="dg-accent" x="10" y="186" width="260" height="32" rx="8"/>
+<text class="dg-m" x="24" y="207" text-anchor="start">Earlier answers as guidance</text>
+<path class="dg-line" d="M270,202 L284,202" marker-end="url(#ah-decide)"/>
+<text class="dg-s" x="292" y="207" text-anchor="start">correctness 0.60 to 0.70 on the 7 precedent goldens</text>
+<rect class="dg-accent" x="10" y="226" width="260" height="32" rx="8"/>
+<text class="dg-m" x="24" y="247" text-anchor="start">gpt-6-luna for both models</text>
+<path class="dg-line" d="M270,242 L284,242" marker-end="url(#ah-decide)"/>
+<text class="dg-s" x="292" y="247" text-anchor="start">correctness about 0.05 up, relevancy about 0.06 down, far cheaper</text>
+<rect class="dg-accent" x="10" y="266" width="260" height="32" rx="8"/>
+<text class="dg-m" x="24" y="287" text-anchor="start">Judged rails left off</text>
+<path class="dg-line" d="M270,282 L284,282" marker-end="url(#ah-decide)"/>
+<text class="dg-s" x="292" y="287" text-anchor="start">faithfulness about 0.98 to 0.99 without them</text>
+<rect class="dg-box dg-dash" x="10" y="306" width="260" height="32" rx="8"/>
+<text class="dg-m" x="24" y="327" text-anchor="start">Hybrid kept, not for its score</text>
+<path class="dg-line" d="M270,322 L284,322" marker-end="url(#ah-decide)"/>
+<text class="dg-s" x="292" y="327" text-anchor="start">about equal to dense alone; kept for exact identifiers</text>
+</svg>
+</div>
+<figcaption>The last row is the exception: a result reported, not acted on.</figcaption>
+</figure>
+        </article>
+
+        <article class="note" id="evals-open">
+          <h2><a href="#evals-open">Open questions</a></h2>
+          <p>Three questions are open. The first is per-query reranking. An archived leg that reranked each query to 6 and merged without a cap reached a recall of 0.943 at 12.7 chunks, better than the shipped path at about the same size, but with nothing bounding the context. The untested middle ground reranks each query to 6, merges, and reranks the union to 12, at 5 rerank calls a complaint instead of 1.</p>
+          <p>The second is whether reranking against the customer's own wording undoes the rewrites, which exist to reach chunks that wording doesn't match. Recording which query found each surviving chunk would settle it from retrieval alone, with no judge. The third is the case corpus: 20 seed cases are too few for keeping the top 4 to discriminate much, which is part of what the flywheel is for.</p>
+<figure class="diagram">
+<div class="diagram__scroll">
+<svg viewBox="0 0 760 240" role="img" aria-label="The shipped single rerank, an archived per-query rerank, and the untested combination">
+<defs><marker id="ah-open" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="dg-head" d="M0,0 L10,5 L0,10 z"/></marker></defs>
+<text class="dg-l" x="10" y="16" text-anchor="start">SHIPPED</text>
+<rect class="dg-box" x="10" y="24" width="124" height="46" rx="10"/>
+<text class="dg-t" x="72.0" y="51.5" text-anchor="middle">Up to 4 queries</text>
+<rect class="dg-box" x="146" y="24" width="124" height="46" rx="10"/>
+<text class="dg-t" x="208.0" y="43.0" text-anchor="middle">Merge</text>
+<text class="dg-s" x="208.0" y="60.0" text-anchor="middle">about 45 unique</text>
+<path class="dg-line" d="M134,47 L144,47" marker-end="url(#ah-open)"/>
+<rect class="dg-box" x="282" y="24" width="124" height="46" rx="10"/>
+<text class="dg-t" x="344.0" y="43.0" text-anchor="middle">One rerank</text>
+<text class="dg-s" x="344.0" y="60.0" text-anchor="middle">by the complaint</text>
+<path class="dg-line" d="M270,47 L280,47" marker-end="url(#ah-open)"/>
+<path class="dg-line" d="M406,47 L558,47" marker-end="url(#ah-open)"/>
+<rect class="dg-accent" x="560" y="24" width="190" height="46" rx="10"/>
+<text class="dg-t" x="655.0" y="43.0" text-anchor="middle">Recall 0.905</text>
+<text class="dg-s" x="655.0" y="60.0" text-anchor="middle">12 chunks, 1 rerank call</text>
+<text class="dg-l" x="10" y="96" text-anchor="start">ARCHIVED</text>
+<rect class="dg-box" x="10" y="104" width="124" height="46" rx="10"/>
+<text class="dg-t" x="72.0" y="131.5" text-anchor="middle">Up to 4 queries</text>
+<rect class="dg-box" x="146" y="104" width="124" height="46" rx="10"/>
+<text class="dg-t" x="208.0" y="131.5" text-anchor="middle">Rerank each to 6</text>
+<path class="dg-line" d="M134,127 L144,127" marker-end="url(#ah-open)"/>
+<rect class="dg-box" x="282" y="104" width="124" height="46" rx="10"/>
+<text class="dg-t" x="344.0" y="131.5" text-anchor="middle">Merge, no cap</text>
+<path class="dg-line" d="M270,127 L280,127" marker-end="url(#ah-open)"/>
+<path class="dg-line" d="M406,127 L558,127" marker-end="url(#ah-open)"/>
+<rect class="dg-store" x="560" y="104" width="190" height="46" rx="10"/>
+<text class="dg-t" x="655.0" y="123.0" text-anchor="middle">Recall 0.943</text>
+<text class="dg-s" x="655.0" y="140.0" text-anchor="middle">12.7 chunks, no size limit</text>
+<text class="dg-l" x="10" y="176" text-anchor="start">UNTESTED</text>
+<rect class="dg-box" x="10" y="184" width="124" height="46" rx="10"/>
+<text class="dg-t" x="72.0" y="211.5" text-anchor="middle">Up to 4 queries</text>
+<rect class="dg-box" x="146" y="184" width="124" height="46" rx="10"/>
+<text class="dg-t" x="208.0" y="211.5" text-anchor="middle">Rerank each to 6</text>
+<path class="dg-line" d="M134,207 L144,207" marker-end="url(#ah-open)"/>
+<rect class="dg-box" x="282" y="184" width="124" height="46" rx="10"/>
+<text class="dg-t" x="344.0" y="211.5" text-anchor="middle">Merge</text>
+<path class="dg-line" d="M270,207 L280,207" marker-end="url(#ah-open)"/>
+<rect class="dg-box" x="418" y="184" width="124" height="46" rx="10"/>
+<text class="dg-t" x="480.0" y="211.5" text-anchor="middle">Rerank to 12</text>
+<path class="dg-line" d="M406,207 L416,207" marker-end="url(#ah-open)"/>
+<path class="dg-line" d="M542,207 L558,207" marker-end="url(#ah-open)"/>
+<rect class="dg-box dg-dash" x="560" y="184" width="190" height="46" rx="10"/>
+<text class="dg-t" x="655.0" y="203.0" text-anchor="middle">Not run yet</text>
+<text class="dg-s" x="655.0" y="220.0" text-anchor="middle">12 chunks, 5 rerank calls</text>
+</svg>
+</div>
+<figcaption>The archived leg beat the shipped path on recall at about the same size, but nothing bounded its context. The combination that would bound it hasn't been run.</figcaption>
+</figure>
+        </article>
+
+      <nav class="area__pager" aria-label="Pages">
+        <a href="flywheel.html">← Data flywheel</a>
+        <a href="operations.html">Next: Operations →</a>
+      </nav>
+    </main>
+  </div>
+
+  <footer class="footer">
+    <p>Resolvr · built by Abhimanyu Dasarwar</p>
+  </footer>
+
+  <script type="module" src="engineering.js"></script>
+</body>
+</html>

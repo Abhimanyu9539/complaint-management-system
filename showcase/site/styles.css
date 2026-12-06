@@ -544,6 +544,9 @@ code.node { font-size: 0.86em; }
 .eng__item p, .eng__feature p { color: var(--text-muted); font-size: 0.97rem; }
 .eng__list { margin: 0 0 1em; padding-left: 1.1em; color: var(--text-muted); font-size: 0.95rem; display: grid; gap: 4px; }
 .eng__list strong { color: var(--text); font-weight: 600; }
+.eng__more { margin: 2.6rem 0 0; }
+.eng__more--top { margin: -0.8rem 0 2.8rem; }
+.eng__more .btn--quiet { margin-left: 8px; }
 .pipeline {
   margin: 0;
   padding: 20px 22px;
@@ -676,4 +679,134 @@ html:has(.lightbox[open]) { overflow: hidden; scrollbar-gutter: stable; }
   .topbar__links { display: none; }
   .steps { grid-template-columns: minmax(0, 1fr); }
   .steps__item::after { display: none; }
+}
+
+/* --- Engineering notes pages (engineering.html, one page per area) and issues.html --- */
+.notes {
+  max-width: var(--content);
+  margin: 0 auto;
+  padding: 0 var(--gutter);
+  display: grid;
+  grid-template-columns: 250px minmax(0, 1fr);
+  gap: 56px;
+}
+.notes__side { padding-top: 48px; }
+.notes__toc {
+  position: sticky;
+  top: 72px;
+  max-height: calc(100vh - 88px);
+  overflow-y: auto;
+  padding-bottom: 24px;
+}
+/* On wide screens the summary is a plain title: the contents can't be folded away. */
+.notes__toc > summary { list-style: none; pointer-events: none; }
+.notes__toc > summary::-webkit-details-marker { display: none; }
+.notes__nav { font-size: 0.9rem; }
+.notes__navtitle { font-size: 0.75rem; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--text-faint); margin-bottom: 10px; }
+.notes__areas, .notes__entries { list-style: none; margin: 0; padding: 0; }
+.notes__areas > li { margin-bottom: 4px; }
+.notes__area { display: block; padding: 5px 10px; border-radius: 8px; font-weight: 600; color: var(--text); text-decoration: none; }
+a.notes__area:hover { background: var(--surface-2); color: var(--text); }
+.notes__area[aria-current="page"] { color: var(--accent-strong); }
+.notes__entries { margin: 2px 0 10px 10px; border-left: 1px solid var(--border); }
+.notes__entries a { display: block; padding: 4px 12px; margin-left: -1px; border-left: 2px solid transparent; color: var(--text-muted); text-decoration: none; line-height: 1.4; }
+.notes__entries a:hover { color: var(--accent-strong); }
+.notes__entries a.is-current { color: var(--accent-strong); border-left-color: var(--accent); font-weight: 500; }
+.is-soon .notes__area { color: var(--text-faint); font-weight: 500; }
+.notes__entries--flat { margin-left: 0; }
+.notes__out { display: inline-block; margin: 14px 0 0 10px; font-weight: 600; text-decoration: none; }
+.is-soon .notes__area::after, .areas__card.is-soon h2::after { content: 'soon'; margin-left: 8px; font-size: 0.72rem; color: var(--text-faint); border: 1px solid var(--border); border-radius: 999px; padding: 0 7px; }
+
+.notes__main { padding: 48px 0 96px; min-width: 0; }
+.notes__head { margin-bottom: 24px; }
+.notes__kicker { font-size: 0.85rem; font-weight: 600; color: var(--accent-strong); margin-bottom: 0.6rem; }
+.notes__head h1 { font-size: clamp(2.2rem, 4.5vw, 3.2rem); }
+
+.area__num { font-size: 0.8rem; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--text-faint); margin-bottom: 0.3rem; }
+/* Overview: one card per area, listing its notes. */
+.areas { list-style: none; margin: 0; padding: 0; display: grid; gap: 14px; }
+.areas__card { padding: 22px 26px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); }
+.areas__card h2 { font-size: 1.6rem; margin-bottom: 0.5rem; }
+.areas__card h2 a { color: var(--text); text-decoration: none; }
+.areas__card h2 a:hover { color: var(--accent-strong); }
+.areas__card > p:not(.area__num) { max-width: 760px; color: var(--text-muted); }
+.areas__notes { list-style: none; margin: 14px 0 0; padding: 14px 0 0; border-top: 1px solid var(--border); columns: 2; column-gap: 32px; font-size: 0.92rem; }
+.areas__notes li { padding: 3px 0; break-inside: avoid; }
+.areas__notes a { text-decoration: none; }
+.areas__card.is-soon { display: flex; align-items: baseline; gap: 14px; padding: 12px 26px; background: transparent; }
+.areas__card.is-soon .area__num { margin: 0; white-space: nowrap; }
+.areas__card.is-soon h2 { font-size: 1.1rem; margin: 0; color: var(--text-faint); font-weight: 500; }
+.areas__card.is-soon h2::after { font-family: var(--font-sans); vertical-align: 2px; }
+
+/* Inline SVG diagrams on the notes pages: wide ones scroll sideways on phones. */
+.diagram { margin: 1.4rem 0 1.6rem; max-width: 780px; }
+.diagram__scroll { overflow-x: auto; }
+.diagram svg { display: block; width: 100%; height: auto; min-width: 640px; font-family: var(--font-sans); }
+.diagram figcaption { margin-top: 8px; font-size: 0.85rem; color: var(--text-faint); }
+.note__parts .diagram { margin: 1rem 0 0.4rem; }
+/* The two LangGraph drawings, side by side; they open larger through zoom.js. */
+.graph-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; align-items: start; max-width: 780px; margin: 1.4rem 0 1.6rem; }
+.graph-pair figure { margin: 0; }
+.graph-pair figcaption { margin-top: 8px; font-size: 0.85rem; color: var(--text-faint); }
+.dg-box { fill: var(--surface); stroke: var(--border-strong); stroke-width: 1.2; }
+.dg-store { fill: var(--surface-2); stroke: var(--border-strong); stroke-width: 1.2; }
+.dg-accent { fill: var(--accent-soft); stroke: var(--accent); stroke-width: 1.2; }
+.dg-dash { stroke-dasharray: 5 4; }
+.dg-t { font-size: 13px; font-weight: 600; fill: var(--text); }
+.dg-s { font-size: 11.5px; fill: var(--text-muted); }
+.dg-m { font-size: 12px; font-weight: 500; fill: var(--text); }
+.dg-l { font-size: 10.5px; font-weight: 600; letter-spacing: 0.08em; fill: var(--text-faint); }
+.dg-crumb { font-size: 11.5px; font-weight: 600; fill: var(--accent-deep); }
+.dg-line { stroke: var(--text-muted); stroke-width: 1.4; fill: none; }
+.dg-head { fill: var(--text-muted); }
+.dg-bar { fill: var(--border); }
+.dg-fill { fill: var(--accent); }
+
+.note { padding: 40px 0 8px; scroll-margin-top: 0; }
+.note + .note { border-top: 1px solid var(--border); }
+.note h2 { font-size: 1.45rem; margin-bottom: 1rem; }
+.note h2 a { color: var(--text); text-decoration: none; }
+.note h2 a:hover { color: var(--accent-strong); }
+.note > p, .note > ul { max-width: 760px; font-size: 0.98rem; }
+.note > ul { margin: 0 0 1em; padding-left: 1.2em; display: grid; gap: 4px; }
+.note__parts { margin: 0; display: grid; gap: 18px; max-width: 760px; }
+.note__parts dt { font-size: 0.74rem; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--accent-strong); margin-bottom: 4px; }
+.note__parts dd { margin: 0; font-size: 0.98rem; }
+.note__parts dd p { margin: 0 0 0.7em; max-width: none; }
+.note__parts dd p:last-child { margin-bottom: 0; }
+.note__parts ul { margin: 0 0 0.7em; padding-left: 1.2em; display: grid; gap: 4px; }
+.note__result { background: var(--accent-soft); border-radius: 10px; padding: 14px 18px; }
+.note__result dt { color: var(--accent-deep); }
+
+.issue__meta { font-size: 0.82rem; font-weight: 600; color: var(--accent-strong); margin-bottom: 0.4rem; }
+
+.issue__table { border-collapse: collapse; margin: 0.4rem 0 0.2rem; font-size: 0.92rem; font-variant-numeric: tabular-nums; }
+.issue__table th, .issue__table td { text-align: left; padding: 6px 28px 6px 0; border-bottom: 1px solid var(--border); }
+.issue__table th { font-size: 0.78rem; color: var(--text-faint); font-weight: 600; }
+.issue__note { font-size: 0.85rem; color: var(--text-faint); margin-top: 6px; }
+
+.area__pager { display: flex; justify-content: space-between; gap: 16px; flex-wrap: wrap; margin-top: 48px; padding-top: 20px; border-top: 1px solid var(--border); font-size: 0.95rem; }
+.area__next.is-soon { color: var(--text-faint); }
+
+@media (max-width: 960px) {
+  .notes { grid-template-columns: minmax(0, 1fr); gap: 0; }
+  .notes__side { padding-top: 32px; }
+  .notes__toc { position: static; max-height: none; padding: 0; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); }
+  .notes__toc > summary {
+    pointer-events: auto;
+    cursor: pointer;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin: 0;
+    padding: 14px 16px;
+  }
+  .notes__toc > summary::after { content: '▾'; font-size: 1rem; color: var(--accent-strong); transition: transform 0.2s; }
+  .notes__toc[open] > summary::after { transform: rotate(180deg); }
+  .notes__nav { padding: 0 16px 16px; }
+  .notes__main { padding-top: 32px; }
+  .areas__notes { columns: 1; }
+}
+@media (max-width: 640px) {
+  .graph-pair { grid-template-columns: minmax(0, 1fr); }
 }

@@ -1,0 +1,426 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Channels — Resolvr engineering notes</title>
+  <meta name="description" content="How Resolvr's form and email channels work, note by note.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,500;9..144,600&family=Inter:wght@400;500;600&display=swap">
+  <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+
+  <header class="topbar">
+    <nav class="topbar__inner" aria-label="Site">
+      <a class="brand" href="index.html">Resolvr</a>
+      <ul class="topbar__links">
+        <li><a href="index.html">Project page</a></li>
+        <li><a href="engineering.html">Engineering notes</a></li>
+        <li><a href="issues.html">Issues and fixes</a></li>
+        <li><a href="https://github.com/Abhimanyu9539/complaint-management-system">GitHub</a></li>
+      </ul>
+    </nav>
+  </header>
+
+  <div class="notes">
+    <aside class="notes__side">
+      <details class="notes__toc" open>
+      <summary class="notes__navtitle">Contents</summary>
+      <nav class="notes__nav" aria-label="Engineering notes">
+        <ol class="notes__areas">
+          <li><a class="notes__area" href="engineering.html">Overview</a></li>
+          <li><a class="notes__area" href="ingestion.html">Ingestion</a></li>
+          <li><a class="notes__area" href="retrieval.html">Retrieval</a></li>
+          <li><a class="notes__area" href="orchestration.html">Orchestration</a></li>
+          <li><a class="notes__area" href="safety.html">Safety</a></li>
+          <li><a class="notes__area" href="review.html">Review and escalation</a></li>
+          <li>
+            <a class="notes__area" href="channels.html" aria-current="page">Channels</a>
+            <ol class="notes__entries">
+              <li><a href="#channels-form">The public complaint form</a></li>
+              <li><a href="#channels-n8n">Email in, through n8n</a></li>
+              <li><a href="#channels-routing">Sorting every email</a></li>
+              <li><a href="#channels-screen">Screening new mail</a></li>
+              <li><a href="#channels-replies">Replies matched by number</a></li>
+              <li><a href="#channels-smtp">Email out over SMTP</a></li>
+            </ol>
+          </li>
+          <li><a class="notes__area" href="flywheel.html">Data flywheel</a></li>
+          <li><a class="notes__area" href="evals.html">Evals</a></li>
+          <li><a class="notes__area" href="operations.html">Operations</a></li>
+        </ol>
+        <a class="notes__out" href="issues.html">Issues and fixes →</a>
+      </nav>
+      </details>
+    </aside>
+
+    <main id="main" class="notes__main">
+      <header class="notes__head">
+        <p class="notes__kicker">Engineering notes · Area 6</p>
+        <h1>Channels</h1>
+        <p class="section__lede">Customers reach the system two ways, through a public complaint form and by email; departments only by email. Every message goes out from the backend over SMTP, and every reply comes back through one support inbox, which n8n reads and hands to the API. n8n moves mail and decides nothing: which ticket an email belongs to, and whether it opens one at all, is decided in the API.</p>
+      </header>
+
+<figure class="diagram">
+<div class="diagram__scroll">
+<svg viewBox="0 0 760 292" role="img" aria-label="How complaints and replies come in through the form and the support inbox, and go out over SMTP">
+<defs><marker id="ah-channels" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="dg-head" d="M0,0 L10,5 L0,10 z"/></marker></defs>
+<text class="dg-l" x="10" y="16" text-anchor="start">IN</text>
+<rect class="dg-box" x="10" y="26" width="140" height="50" rx="10"/>
+<text class="dg-t" x="80.0" y="47.0" text-anchor="middle">Customer</text>
+<text class="dg-s" x="80.0" y="64.0" text-anchor="middle">complaint form</text>
+<rect class="dg-box" x="10" y="100" width="140" height="50" rx="10"/>
+<text class="dg-t" x="80.0" y="121.0" text-anchor="middle">Customer or dept</text>
+<text class="dg-s" x="80.0" y="138.0" text-anchor="middle">by email</text>
+<rect class="dg-box" x="180" y="100" width="120" height="50" rx="10"/>
+<text class="dg-t" x="240.0" y="121.0" text-anchor="middle">Support inbox</text>
+<text class="dg-s" x="240.0" y="138.0" text-anchor="middle">IMAP</text>
+<rect class="dg-box" x="330" y="100" width="110" height="50" rx="10"/>
+<text class="dg-t" x="385.0" y="121.0" text-anchor="middle">n8n</text>
+<text class="dg-s" x="385.0" y="138.0" text-anchor="middle">posts each email</text>
+<rect class="dg-box" x="480" y="26" width="100" height="124" rx="10"/>
+<text class="dg-t" x="530.0" y="84.0" text-anchor="middle">API</text>
+<text class="dg-s" x="530.0" y="101.0" text-anchor="middle">decides</text>
+<rect class="dg-accent" x="620" y="60" width="130" height="56" rx="10"/>
+<text class="dg-t" x="685.0" y="84.0" text-anchor="middle">Ticket graph</text>
+<text class="dg-s" x="685.0" y="101.0" text-anchor="middle">then the agent</text>
+<path class="dg-line" d="M150,51 L478,51" marker-end="url(#ah-channels)"/>
+<path class="dg-line" d="M150,125 L178,125" marker-end="url(#ah-channels)"/>
+<path class="dg-line" d="M300,125 L328,125" marker-end="url(#ah-channels)"/>
+<path class="dg-line" d="M440,125 L478,125" marker-end="url(#ah-channels)"/>
+<path class="dg-line" d="M580,88 L618,88" marker-end="url(#ah-channels)"/>
+<text class="dg-l" x="10" y="196" text-anchor="start">OUT</text>
+<rect class="dg-box" x="10" y="206" width="140" height="56" rx="10"/>
+<text class="dg-t" x="80.0" y="230.0" text-anchor="middle">Agent</text>
+<text class="dg-s" x="80.0" y="247.0" text-anchor="middle">Send or Escalate</text>
+<rect class="dg-box" x="200" y="206" width="160" height="56" rx="10"/>
+<text class="dg-t" x="280.0" y="230.0" text-anchor="middle">SMTP</text>
+<text class="dg-s" x="280.0" y="247.0" text-anchor="middle">sent by the backend</text>
+<rect class="dg-box" x="420" y="186" width="330" height="40" rx="10"/>
+<text class="dg-t" x="585.0" y="210.5" text-anchor="middle">To the customer: the reply, [T-n]</text>
+<rect class="dg-box" x="420" y="242" width="330" height="40" rx="10"/>
+<text class="dg-t" x="585.0" y="266.5" text-anchor="middle">To a department: the question, [T-n]</text>
+<path class="dg-line" d="M150,234 L198,234" marker-end="url(#ah-channels)"/>
+<path class="dg-line" d="M360,234 C390,234 390,206 418,206" marker-end="url(#ah-channels)"/>
+<path class="dg-line" d="M360,234 C390,234 390,262 418,262" marker-end="url(#ah-channels)"/>
+</svg>
+</div>
+<figcaption>Customers write through the form or by email; departments only by email. Every outgoing subject carries the ticket number and every Reply-To is the support inbox, so replies come back in the same way.</figcaption>
+</figure>
+
+        <article class="note" id="channels-form">
+          <h2><a href="#channels-form">The public complaint form</a></h2>
+          <p>The complaint form is the one page anyone can open without signing in. It asks for four things: a subject of 3 to 200 characters, a description of 10 to 8,000, an email address, and a severity hint of low, normal or high. The address is required, because a complaint with no reply address can't be answered. There's no department field. Asking customers to route their own complaint is how misrouting happens, so the classifier works the department out, along with the category, the order details and a suggested severity, which is kept beside the customer's hint rather than replacing it.</p>
+          <p>The form checks the same limits before it submits, so a customer learns that a subject is too short without a round trip; the server's checks are the ones that decide. The API saves the ticket and answers at once with its number, assigned by the database, and the ticket graph drafts it in the background. If saving fails, the customer gets a plain message and keeps what they typed. One thing it still lacks: the route isn't rate limited, so it needs a limiter in front of it before it faces the open internet.</p>
+<figure class="diagram">
+<div class="diagram__scroll">
+<svg viewBox="0 0 760 236" role="img" aria-label="What the complaint form asks for, and what the classifier fills in afterwards">
+<defs><marker id="ah-form" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="dg-head" d="M0,0 L10,5 L0,10 z"/></marker></defs>
+<text class="dg-l" x="10" y="16" text-anchor="start">THE CUSTOMER FILLS IN</text>
+<text class="dg-l" x="750" y="16" text-anchor="end">THE CLASSIFIER WORKS OUT</text>
+<rect class="dg-accent" x="280" y="98" width="190" height="56" rx="10"/>
+<text class="dg-t" x="375.0" y="122.0" text-anchor="middle">Ticket T-n</text>
+<text class="dg-s" x="375.0" y="139.0" text-anchor="middle">number from the database</text>
+<rect class="dg-box" x="10" y="26" width="220" height="44" rx="10"/>
+<text class="dg-t" x="120.0" y="44.0" text-anchor="middle">Subject</text>
+<text class="dg-s" x="120.0" y="61.0" text-anchor="middle">3 to 200 characters</text>
+<rect class="dg-store" x="520" y="26" width="230" height="44" rx="10"/>
+<text class="dg-t" x="635.0" y="44.0" text-anchor="middle">Department</text>
+<text class="dg-s" x="635.0" y="61.0" text-anchor="middle">with its confidence</text>
+<path class="dg-line" d="M230,48 C255,48 255,126 278,126" marker-end="url(#ah-form)"/>
+<path class="dg-line" d="M470,126 C495,126 495,48 518,48" marker-end="url(#ah-form)"/>
+<rect class="dg-box" x="10" y="78" width="220" height="44" rx="10"/>
+<text class="dg-t" x="120.0" y="96.0" text-anchor="middle">Description</text>
+<text class="dg-s" x="120.0" y="113.0" text-anchor="middle">10 to 8,000 characters</text>
+<rect class="dg-store" x="520" y="78" width="230" height="44" rx="10"/>
+<text class="dg-t" x="635.0" y="96.0" text-anchor="middle">Category</text>
+<text class="dg-s" x="635.0" y="113.0" text-anchor="middle">what kind of complaint</text>
+<path class="dg-line" d="M230,100 C255,100 255,126 278,126" marker-end="url(#ah-form)"/>
+<path class="dg-line" d="M470,126 C495,126 495,100 518,100" marker-end="url(#ah-form)"/>
+<rect class="dg-box" x="10" y="130" width="220" height="44" rx="10"/>
+<text class="dg-t" x="120.0" y="148.0" text-anchor="middle">Email address</text>
+<text class="dg-s" x="120.0" y="165.0" text-anchor="middle">required: the reply goes there</text>
+<rect class="dg-store" x="520" y="130" width="230" height="44" rx="10"/>
+<text class="dg-t" x="635.0" y="148.0" text-anchor="middle">Order, product, amount</text>
+<text class="dg-s" x="635.0" y="165.0" text-anchor="middle">pulled from the text</text>
+<path class="dg-line" d="M230,152 C255,152 255,126 278,126" marker-end="url(#ah-form)"/>
+<path class="dg-line" d="M470,126 C495,126 495,152 518,152" marker-end="url(#ah-form)"/>
+<rect class="dg-box" x="10" y="182" width="220" height="44" rx="10"/>
+<text class="dg-t" x="120.0" y="200.0" text-anchor="middle">Severity hint</text>
+<text class="dg-s" x="120.0" y="217.0" text-anchor="middle">low, normal or high</text>
+<rect class="dg-store" x="520" y="182" width="230" height="44" rx="10"/>
+<text class="dg-t" x="635.0" y="200.0" text-anchor="middle">Suggested severity</text>
+<text class="dg-s" x="635.0" y="217.0" text-anchor="middle">can say critical</text>
+<path class="dg-line" d="M230,204 C255,204 255,126 278,126" marker-end="url(#ah-form)"/>
+<path class="dg-line" d="M470,126 C495,126 495,204 518,204" marker-end="url(#ah-form)"/>
+</svg>
+</div>
+<figcaption>The customer gives four things and gets a ticket number at once. Routing is the classifier's job, done in the background.</figcaption>
+</figure>
+        </article>
+
+        <article class="note" id="channels-n8n">
+          <h2><a href="#channels-n8n">Email in, through n8n</a></h2>
+          <p>Incoming mail is read by an n8n workflow with three steps: an IMAP trigger on the support inbox, a step that keeps only what the API needs (the Message-ID, sender, subject, plain-text body and three headers used for screening), and an HTTP post to the API with a shared secret in a header. The workflow makes no decisions and stores nothing. Every rule lives in the API, where it has unit tests, so n8n stays plumbing that could be swapped out.</p>
+          <p>The API compares the secret in constant time and refuses everything while no secret is configured, so inbound email stays off until it is set up. If filing an email fails, the API answers with a 500 and n8n tries again, up to three times, five seconds apart. In development, GreenMail in Docker plays the support inbox and Mailpit catches everything the API sends; the same workflow has also run against a real Gmail inbox.</p>
+<figure class="diagram">
+<div class="diagram__scroll">
+<svg viewBox="0 0 760 186" role="img" aria-label="The n8n workflow: IMAP trigger, normalise, post to the API">
+<defs><marker id="ah-n8n" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="dg-head" d="M0,0 L10,5 L0,10 z"/></marker></defs>
+<text class="dg-l" x="150" y="14" text-anchor="start">N8N: MOVES MAIL, DECIDES NOTHING</text>
+<rect class="dg-store dg-dash" x="150" y="22" width="430" height="122" rx="12"/>
+<rect class="dg-box" x="10" y="55" width="120" height="56" rx="10"/>
+<text class="dg-t" x="70.0" y="79.0" text-anchor="middle">Support inbox</text>
+<text class="dg-s" x="70.0" y="96.0" text-anchor="middle">IMAP</text>
+<rect class="dg-box" x="164" y="38" width="120" height="90" rx="10"/>
+<text class="dg-t" x="224.0" y="62" text-anchor="middle">Email trigger</text>
+<text class="dg-s" x="224.0" y="82" text-anchor="middle">new mail, then</text>
+<text class="dg-s" x="224.0" y="98" text-anchor="middle">marked read</text>
+<rect class="dg-box" x="300" y="38" width="132" height="90" rx="10"/>
+<text class="dg-t" x="366.0" y="62" text-anchor="middle">Normalise</text>
+<text class="dg-s" x="366.0" y="82" text-anchor="middle">message id, sender,</text>
+<text class="dg-s" x="366.0" y="98" text-anchor="middle">subject, plain text,</text>
+<text class="dg-s" x="366.0" y="114" text-anchor="middle">3 headers</text>
+<rect class="dg-box" x="448" y="38" width="118" height="90" rx="10"/>
+<text class="dg-t" x="507.0" y="62" text-anchor="middle">Post to API</text>
+<text class="dg-s" x="507.0" y="82" text-anchor="middle">secret header,</text>
+<text class="dg-s" x="507.0" y="98" text-anchor="middle">3 tries, 5 s apart</text>
+<rect class="dg-accent" x="610" y="55" width="140" height="56" rx="10"/>
+<text class="dg-t" x="680.0" y="79.0" text-anchor="middle">API</text>
+<text class="dg-s" x="680.0" y="96.0" text-anchor="middle">decides everything</text>
+<path class="dg-line" d="M130,83 L162,83" marker-end="url(#ah-n8n)"/>
+<path class="dg-line" d="M284,83 L298,83" marker-end="url(#ah-n8n)"/>
+<path class="dg-line" d="M432,83 L446,83" marker-end="url(#ah-n8n)"/>
+<path class="dg-line" d="M566,83 L608,83" marker-end="url(#ah-n8n)"/>
+<text class="dg-s" x="680" y="136" text-anchor="middle">no secret set: 503</text>
+<text class="dg-s" x="680" y="152" text-anchor="middle">wrong secret: 401</text>
+<text class="dg-s" x="680" y="168" text-anchor="middle">filing failed: 500</text>
+</svg>
+</div>
+<figcaption>The whole workflow. A 500 from the API is what makes n8n try again.</figcaption>
+</figure>
+        </article>
+
+        <article class="note" id="channels-routing">
+          <h2><a href="#channels-routing">Sorting every email</a></h2>
+          <p>Every email is first written to an inbound log keyed by its Message-ID. That insert is the lock against duplicates: if n8n posts the same email twice, the second copy finds the row and changes nothing. Then the email is sorted. Mail with no sender, mail from the system's own address, and automatic replies marked by the Auto-Submitted header are set aside. A subject carrying a ticket number, such as [T-22], makes the email a reply to that ticket. From the department the ticket is escalated to, it is that department's answer, and the ticket redrafts; from the ticket's customer, it is a customer reply. Mail with no ticket number opens a new ticket if screening says a customer wrote it, and a department writing without a ticket number is set aside.</p>
+          <p>Every email ends with an outcome on its row: created, department answer, customer reply or ignored, and every ignored email keeps the reason. If filing fails after the row is written, the error is recorded on the row and a retry counts as a duplicate. That is deliberate, because a second attempt could open the same complaint twice.</p>
+          <p>One gap is in the seed data: the Technical Support department's mailbox is the support address itself, so its emailed answers are set aside as the system's own mail. For that department the agent pastes the answer into the workbench.</p>
+<figure class="diagram">
+<div class="diagram__scroll">
+<svg viewBox="0 0 760 466" role="img" aria-label="How the API sorts each email: duplicate, ignored, department answer, customer reply or new ticket">
+<defs><marker id="ah-route" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="dg-head" d="M0,0 L10,5 L0,10 z"/></marker></defs>
+<rect class="dg-box" x="10" y="16" width="250" height="46" rx="10"/>
+<text class="dg-t" x="135.0" y="35.0" text-anchor="middle">Email posted</text>
+<text class="dg-s" x="135.0" y="52.0" text-anchor="middle">logged first, by its Message-ID</text>
+<rect class="dg-box" x="10" y="82" width="250" height="46" rx="10"/>
+<text class="dg-t" x="135.0" y="101.0" text-anchor="middle">Seen before?</text>
+<text class="dg-s" x="135.0" y="118.0" text-anchor="middle">the same Message-ID</text>
+<rect class="dg-store" x="550" y="82" width="200" height="46" rx="10"/>
+<text class="dg-t" x="650.0" y="101.0" text-anchor="middle">Duplicate</text>
+<text class="dg-s" x="650.0" y="118.0" text-anchor="middle">nothing changes</text>
+<rect class="dg-box" x="10" y="148" width="250" height="46" rx="10"/>
+<text class="dg-t" x="135.0" y="167.0" text-anchor="middle">Automated?</text>
+<text class="dg-s" x="135.0" y="184.0" text-anchor="middle">no sender, our own address, auto-reply</text>
+<rect class="dg-store" x="550" y="148" width="200" height="46" rx="10"/>
+<text class="dg-t" x="650.0" y="167.0" text-anchor="middle">Ignored</text>
+<text class="dg-s" x="650.0" y="184.0" text-anchor="middle">the reason is kept</text>
+<rect class="dg-box" x="10" y="214" width="250" height="46" rx="10"/>
+<text class="dg-t" x="135.0" y="233.0" text-anchor="middle">A ticket number?</text>
+<text class="dg-s" x="135.0" y="250.0" text-anchor="middle">[T-n] in the subject</text>
+<rect class="dg-box" x="300" y="214" width="210" height="46" rx="10"/>
+<text class="dg-t" x="405.0" y="233.0" text-anchor="middle">From its department?</text>
+<text class="dg-s" x="405.0" y="250.0" text-anchor="middle">while escalated to it</text>
+<rect class="dg-accent" x="550" y="214" width="200" height="46" rx="10"/>
+<text class="dg-t" x="650.0" y="233.0" text-anchor="middle">Department answer</text>
+<text class="dg-s" x="650.0" y="250.0" text-anchor="middle">the ticket redrafts</text>
+<rect class="dg-box" x="300" y="280" width="210" height="46" rx="10"/>
+<text class="dg-t" x="405.0" y="299.0" text-anchor="middle">From its customer?</text>
+<text class="dg-s" x="405.0" y="316.0" text-anchor="middle">the ticket's own address</text>
+<rect class="dg-accent" x="550" y="280" width="200" height="46" rx="10"/>
+<text class="dg-t" x="650.0" y="299.0" text-anchor="middle">Customer reply</text>
+<text class="dg-s" x="650.0" y="316.0" text-anchor="middle">reopens it if resolved</text>
+<rect class="dg-box" x="10" y="346" width="250" height="46" rx="10"/>
+<text class="dg-t" x="135.0" y="365.0" text-anchor="middle">Screened out?</text>
+<text class="dg-s" x="135.0" y="382.0" text-anchor="middle">a department, the rules, or the model</text>
+<rect class="dg-store" x="550" y="346" width="200" height="46" rx="10"/>
+<text class="dg-t" x="650.0" y="365.0" text-anchor="middle">Ignored</text>
+<text class="dg-s" x="650.0" y="382.0" text-anchor="middle">the reason is kept</text>
+<rect class="dg-accent" x="10" y="412" width="250" height="46" rx="10"/>
+<text class="dg-t" x="135.0" y="431.0" text-anchor="middle">New ticket</text>
+<text class="dg-s" x="135.0" y="448.0" text-anchor="middle">drafted in the background</text>
+<path class="dg-line" d="M135,62 L135,80" marker-end="url(#ah-route)"/>
+<path class="dg-line" d="M135,128 L135,146" marker-end="url(#ah-route)"/>
+<path class="dg-line" d="M135,194 L135,212" marker-end="url(#ah-route)"/>
+<path class="dg-line" d="M135,260 L135,344" marker-end="url(#ah-route)"/>
+<text class="dg-s" x="143" y="306" text-anchor="start">no</text>
+<path class="dg-line" d="M135,392 L135,410" marker-end="url(#ah-route)"/>
+<path class="dg-line" d="M260,105 L548,105" marker-end="url(#ah-route)"/>
+<text class="dg-s" x="270" y="98" text-anchor="start">yes</text>
+<path class="dg-line" d="M260,171 L548,171" marker-end="url(#ah-route)"/>
+<text class="dg-s" x="270" y="164" text-anchor="start">yes</text>
+<path class="dg-line" d="M260,237 L298,237" marker-end="url(#ah-route)"/>
+<text class="dg-s" x="279" y="230" text-anchor="middle">yes</text>
+<path class="dg-line" d="M510,237 L548,237" marker-end="url(#ah-route)"/>
+<text class="dg-s" x="529" y="230" text-anchor="middle">yes</text>
+<path class="dg-line" d="M405,260 L405,278" marker-end="url(#ah-route)"/>
+<text class="dg-s" x="413" y="274" text-anchor="start">no</text>
+<path class="dg-line" d="M510,303 L548,303" marker-end="url(#ah-route)"/>
+<text class="dg-s" x="529" y="296" text-anchor="middle">yes</text>
+<path class="dg-line" d="M260,369 L548,369" marker-end="url(#ah-route)"/>
+<text class="dg-s" x="270" y="362" text-anchor="start">yes</text>
+</svg>
+</div>
+<figcaption>Each email takes the first branch that applies: a yes goes right, a no goes down. A reply on a ticket from anyone else is ignored too, and every ignored email keeps its reason.</figcaption>
+</figure>
+        </article>
+
+        <article class="note" id="channels-screen">
+          <h2><a href="#channels-screen">Screening new mail</a></h2>
+          <p>Not every new email is a complaint. Notifications and newsletters used to become tickets too, each one classified and drafted for nothing; see <a href="issues.html#issue-automated-mail">automated mail opened tickets</a>. Two layers now decide whether a new email opens a ticket. The first is rules that cost nothing: a no-reply style sender such as noreply, notifications or mailer-daemon, a Precedence header of bulk, list or junk, or any List-Unsubscribe header. Whatever passes reaches a check on the cheaper model, which reads the subject and the first 2,000 characters of the body, masked by the input guard, and answers customer, notification, marketing or spam, with a one-sentence reason. Complaints and questions both count as a customer writing.</p>
+          <p>The screen fails open. If the model call fails, or the input guard refuses the text, the ticket opens anyway: an extra ticket costs an agent a minute, and a lost complaint costs a customer. Dropped mail stays in the inbound log as ignored, with the rule or the model's reason; there is no admin view of it yet.</p>
+<figure class="diagram">
+<div class="diagram__scroll">
+<svg viewBox="0 0 760 206" role="img" aria-label="Screening a new email: rules first, then a model check that fails open">
+<defs><marker id="ah-screen" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="dg-head" d="M0,0 L10,5 L0,10 z"/></marker></defs>
+<rect class="dg-box" x="10" y="36" width="120" height="56" rx="10"/>
+<text class="dg-t" x="70.0" y="60.0" text-anchor="middle">New email</text>
+<text class="dg-s" x="70.0" y="77.0" text-anchor="middle">no ticket number</text>
+<rect class="dg-box" x="160" y="20" width="190" height="88" rx="10"/>
+<text class="dg-t" x="255.0" y="44" text-anchor="middle">Rules</text>
+<text class="dg-s" x="255.0" y="64" text-anchor="middle">a no-reply style sender,</text>
+<text class="dg-s" x="255.0" y="80" text-anchor="middle">Precedence: bulk, list, junk,</text>
+<text class="dg-s" x="255.0" y="96" text-anchor="middle">or List-Unsubscribe</text>
+<rect class="dg-box" x="380" y="20" width="160" height="88" rx="10"/>
+<text class="dg-t" x="460.0" y="44" text-anchor="middle">Model check</text>
+<text class="dg-s" x="460.0" y="64" text-anchor="middle">cheaper model: subject,</text>
+<text class="dg-s" x="460.0" y="80" text-anchor="middle">and the body&#x27;s first</text>
+<text class="dg-s" x="460.0" y="96" text-anchor="middle">2,000 characters, masked</text>
+<rect class="dg-accent" x="630" y="36" width="120" height="56" rx="10"/>
+<text class="dg-t" x="690.0" y="60.0" text-anchor="middle">Ticket opens</text>
+<text class="dg-s" x="690.0" y="77.0" text-anchor="middle">and is drafted</text>
+<path class="dg-line" d="M130,64 L158,64" marker-end="url(#ah-screen)"/>
+<path class="dg-line" d="M350,64 L378,64" marker-end="url(#ah-screen)"/>
+<path class="dg-line" d="M540,48 L628,48" marker-end="url(#ah-screen)"/>
+<text class="dg-s" x="585" y="40" text-anchor="middle">a customer</text>
+<path class="dg-line dg-dash" d="M540,84 L628,84" marker-end="url(#ah-screen)"/>
+<text class="dg-s" x="585" y="102" text-anchor="middle">fails open</text>
+<path class="dg-line" d="M255,108 L255,148" marker-end="url(#ah-screen)"/>
+<text class="dg-s" x="263" y="132" text-anchor="start">a rule matches</text>
+<rect class="dg-store" x="160" y="150" width="190" height="46" rx="10"/>
+<text class="dg-t" x="255.0" y="169.0" text-anchor="middle">Ignored</text>
+<text class="dg-s" x="255.0" y="186.0" text-anchor="middle">the rule is the reason</text>
+<path class="dg-line" d="M460,108 L460,148" marker-end="url(#ah-screen)"/>
+<text class="dg-s" x="468" y="132" text-anchor="start">not a customer</text>
+<rect class="dg-store" x="380" y="150" width="160" height="46" rx="10"/>
+<text class="dg-t" x="460.0" y="169.0" text-anchor="middle">Ignored</text>
+<text class="dg-s" x="460.0" y="186.0" text-anchor="middle">kind and reason kept</text>
+</svg>
+</div>
+<figcaption>The free rules run first. If the model check fails, the ticket opens anyway: an extra ticket costs less than a lost complaint.</figcaption>
+</figure>
+        </article>
+
+        <article class="note" id="channels-replies">
+          <h2><a href="#channels-replies">Replies matched by ticket number</a></h2>
+          <p>Every email the system sends carries the ticket number in its subject: "Re: subject [T-21]" to a customer, "[T-22] Question from Customer Care: subject" to a department. The Reply-To header is the support inbox, so replies land where n8n reads, and the number in the subject finds the ticket. The department email also asks, in its last line, for the number to stay in the subject.</p>
+          <p>Only the new text is kept. A reply carries the conversation quoted below it, so the API cuts the body at the first line that starts a quote: "On … wrote:", a line beginning with "&gt;", "-----Original Message-----", or "From:". Gmail wraps a long "On … wrote:" line and leaves "wrote:" on a line of its own, so each line is also checked joined to the next. A reply with nothing above the quote is set aside. What remains becomes the department's answer or the customer's reply, as described under <a href="review.html#review-answer">the answer as source [1]</a> and <a href="review.html#review-record">everything on record</a>.</p>
+<figure class="diagram">
+<div class="diagram__scroll">
+<svg viewBox="0 0 760 256" role="img" aria-label="A customer's reply: the ticket number in the subject finds the ticket, and only the text above the quote is kept">
+<defs><marker id="ah-reply" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="dg-head" d="M0,0 L10,5 L0,10 z"/></marker></defs>
+<text class="dg-l" x="10" y="16" text-anchor="start">A CUSTOMER'S REPLY</text>
+<rect class="dg-box" x="10" y="24" width="420" height="222" rx="12"/>
+<text class="dg-m" x="26" y="50" text-anchor="start">Re: Charger sparked while charging <tspan class="dg-crumb">[T-22]</tspan></text>
+<rect class="dg-bar" x="22" y="64" width="396" height="1"/>
+<rect class="dg-accent" x="22" y="78" width="396" height="58" rx="8"/>
+<text class="dg-l" x="406" y="96" text-anchor="end">KEPT</text>
+<text class="dg-m" x="36" y="102" text-anchor="start">Thanks. The charger is unplugged and I&#x27;ve</text>
+<text class="dg-m" x="36" y="120" text-anchor="start">stopped using it. When will the new one ship?</text>
+<rect class="dg-store dg-dash" x="22" y="146" width="396" height="88" rx="8"/>
+<text class="dg-l" x="406" y="164" text-anchor="end">DROPPED</text>
+<text class="dg-s" x="36" y="168" text-anchor="start">On Sun, 6 Dec 2026 at 20:10, Customer Care</text>
+<text class="dg-s" x="36" y="185" text-anchor="start">&lt;support@example.com&gt; wrote:</text>
+<text class="dg-s" x="36" y="202" text-anchor="start">&gt; Dear customer,</text>
+<text class="dg-s" x="36" y="219" text-anchor="start">&gt; I&#x27;m sorry this happened, and I understand…</text>
+<rect class="dg-box" x="470" y="21" width="280" height="50" rx="10"/>
+<text class="dg-t" x="610.0" y="42.0" text-anchor="middle">Matched to T-22</text>
+<text class="dg-s" x="610.0" y="59.0" text-anchor="middle">by the number in the subject</text>
+<rect class="dg-accent" x="470" y="82" width="280" height="50" rx="10"/>
+<text class="dg-t" x="610.0" y="103.0" text-anchor="middle">The reply</text>
+<text class="dg-s" x="610.0" y="120.0" text-anchor="middle">only the text above the quote</text>
+<rect class="dg-store" x="470" y="150" width="280" height="96" rx="10"/>
+<text class="dg-t" x="610.0" y="174" text-anchor="middle">The quote starts at</text>
+<text class="dg-s" x="610.0" y="194" text-anchor="middle">&quot;On … wrote:&quot;, even when wrapped</text>
+<text class="dg-s" x="610.0" y="209" text-anchor="middle">a line starting with &quot;&gt;&quot;</text>
+<text class="dg-s" x="610.0" y="224" text-anchor="middle">&quot;-----Original Message-----&quot;</text>
+<text class="dg-s" x="610.0" y="239" text-anchor="middle">&quot;From:&quot; at the start of a line</text>
+<path class="dg-line" d="M432,46 L468,46" marker-end="url(#ah-reply)"/>
+<path class="dg-line" d="M418,107 L468,107" marker-end="url(#ah-reply)"/>
+<path class="dg-line" d="M468,172 L422,156" marker-end="url(#ah-reply)"/>
+</svg>
+</div>
+<figcaption>An illustrative reply. The first quote marker ends what is kept; here Gmail has wrapped the "On … wrote:" line, which is why each line is also checked joined to the next.</figcaption>
+</figure>
+        </article>
+
+        <article class="note" id="channels-smtp">
+          <h2><a href="#channels-smtp">Email out, sent by the backend</a></h2>
+          <p>Replies and escalation questions go out from the backend over SMTP, using Python's standard library in a worker thread so the server keeps serving while it waits. Sending stays in the backend rather than n8n because it sits inside a sequence the backend has to control: lock the draft, send, record, resolve, and release the lock if the send fails. Each message gets its own Message-ID, the support address as Reply-To, and a subject flattened to one line, since a header with a line break in it is refused. STARTTLS and login are used when configured, with a 10-second timeout.</p>
+          <p>A setting guards against mail reaching real people by accident. Unless real delivery is switched on, only a local mail catcher is allowed, so a development machine has to opt in before it can email anyone. The health check connects and logs in to the SMTP server without sending anything.</p>
+<figure class="diagram">
+<div class="diagram__scroll">
+<svg viewBox="0 0 760 182" role="img" aria-label="Before sending: a local SMTP host, or real delivery switched on, otherwise refused">
+<defs><marker id="ah-smtp" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="dg-head" d="M0,0 L10,5 L0,10 z"/></marker></defs>
+<rect class="dg-box" x="10" y="40" width="130" height="52" rx="10"/>
+<text class="dg-t" x="75.0" y="70.5" text-anchor="middle">Send or Escalate</text>
+<rect class="dg-box" x="170" y="40" width="150" height="52" rx="10"/>
+<text class="dg-t" x="245.0" y="62.0" text-anchor="middle">Local SMTP host?</text>
+<text class="dg-s" x="245.0" y="79.0" text-anchor="middle">such as Mailpit</text>
+<rect class="dg-box" x="350" y="40" width="170" height="52" rx="10"/>
+<text class="dg-t" x="435.0" y="62.0" text-anchor="middle">Real delivery on?</text>
+<text class="dg-s" x="435.0" y="79.0" text-anchor="middle">an explicit setting</text>
+<rect class="dg-accent" x="580" y="40" width="170" height="52" rx="10"/>
+<text class="dg-t" x="665.0" y="62.0" text-anchor="middle">Sent over SMTP</text>
+<text class="dg-s" x="665.0" y="79.0" text-anchor="middle">STARTTLS if configured</text>
+<rect class="dg-box dg-dash" x="350" y="124" width="170" height="48" rx="10"/>
+<text class="dg-t" x="435.0" y="144.0" text-anchor="middle">Refused</text>
+<text class="dg-s" x="435.0" y="161.0" text-anchor="middle">nothing leaves</text>
+<path class="dg-line" d="M140,66 L168,66" marker-end="url(#ah-smtp)"/>
+<path class="dg-line" d="M245,40 L245,20 L665,20 L665,38" marker-end="url(#ah-smtp)"/>
+<text class="dg-s" x="455" y="14" text-anchor="middle">yes</text>
+<path class="dg-line" d="M320,66 L348,66" marker-end="url(#ah-smtp)"/>
+<text class="dg-s" x="334" y="58" text-anchor="middle">no</text>
+<path class="dg-line" d="M520,66 L578,66" marker-end="url(#ah-smtp)"/>
+<text class="dg-s" x="549" y="58" text-anchor="middle">yes</text>
+<path class="dg-line" d="M435,92 L435,122" marker-end="url(#ah-smtp)"/>
+<text class="dg-s" x="443" y="112" text-anchor="start">no</text>
+</svg>
+</div>
+<figcaption>A development machine can't email real people by accident: anything but a local mail catcher needs an explicit opt-in.</figcaption>
+</figure>
+<figure class="diagram">
+<a class="graph__link" href="assets/clips/review-send.jpg" data-zoom><img class="graph__img" src="assets/clips/review-send.jpg" width="960" height="600" loading="lazy" alt="Mailpit showing a reply from Resolvr Support with the subject Re: Refund not received after return [T-21], the support address as Reply-To, and a plain-text body with no citation markers."></a>
+<figcaption>The customer's copy of a reply, caught by Mailpit in development: the ticket number in the subject, the support address as Reply-To, and no citation markers. Select it to see it larger.</figcaption>
+</figure>
+        </article>
+
+      <nav class="area__pager" aria-label="Pages">
+        <a href="review.html">← Review and escalation</a>
+        <a href="flywheel.html">Next: Data flywheel →</a>
+      </nav>
+    </main>
+  </div>
+
+  <footer class="footer">
+    <p>Resolvr · built by Abhimanyu Dasarwar</p>
+  </footer>
+
+  <script type="module" src="zoom.js"></script>
+  <script type="module" src="engineering.js"></script>
+</body>
+</html>

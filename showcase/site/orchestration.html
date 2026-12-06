@@ -1,0 +1,474 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Orchestration — Resolvr engineering notes</title>
+  <meta name="description" content="How Resolvr's orchestration works, note by note.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,500;9..144,600&family=Inter:wght@400;500;600&display=swap">
+  <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+
+  <header class="topbar">
+    <nav class="topbar__inner" aria-label="Site">
+      <a class="brand" href="index.html">Resolvr</a>
+      <ul class="topbar__links">
+        <li><a href="index.html">Project page</a></li>
+        <li><a href="engineering.html">Engineering notes</a></li>
+        <li><a href="issues.html">Issues and fixes</a></li>
+        <li><a href="https://github.com/Abhimanyu9539/complaint-management-system">GitHub</a></li>
+      </ul>
+    </nav>
+  </header>
+
+  <div class="notes">
+    <aside class="notes__side">
+      <details class="notes__toc" open>
+      <summary class="notes__navtitle">Contents</summary>
+      <nav class="notes__nav" aria-label="Engineering notes">
+        <ol class="notes__areas">
+          <li><a class="notes__area" href="engineering.html">Overview</a></li>
+          <li><a class="notes__area" href="ingestion.html">Ingestion</a></li>
+          <li><a class="notes__area" href="retrieval.html">Retrieval</a></li>
+          <li>
+            <a class="notes__area" href="orchestration.html" aria-current="page">Orchestration</a>
+            <ol class="notes__entries">
+              <li><a href="#orchestration-graphs">Two graphs, not one</a></li>
+              <li><a href="#orchestration-chat">The chat graph</a></li>
+              <li><a href="#orchestration-lanes">Inside a lane</a></li>
+              <li><a href="#orchestration-retry">One retry, with reasons</a></li>
+              <li><a href="#orchestration-state">State cleared every turn</a></li>
+              <li><a href="#orchestration-memory">A summary plus six turns</a></li>
+              <li><a href="#orchestration-streaming">Streaming the answer</a></li>
+              <li><a href="#orchestration-tickets">Ticket runs</a></li>
+              <li><a href="#orchestration-records">Failures and run records</a></li>
+            </ol>
+          </li>
+          <li><a class="notes__area" href="safety.html">Safety</a></li>
+          <li><a class="notes__area" href="review.html">Review and escalation</a></li>
+          <li><a class="notes__area" href="channels.html">Channels</a></li>
+          <li><a class="notes__area" href="flywheel.html">Data flywheel</a></li>
+          <li><a class="notes__area" href="evals.html">Evals</a></li>
+          <li><a class="notes__area" href="operations.html">Operations</a></li>
+        </ol>
+        <a class="notes__out" href="issues.html">Issues and fixes →</a>
+      </nav>
+      </details>
+    </aside>
+
+    <main id="main" class="notes__main">
+      <header class="notes__head">
+        <p class="notes__kicker">Engineering notes · Area 3</p>
+        <h1>Orchestration</h1>
+        <p class="section__lede">Orchestration decides which steps run, in what order, and what happens when one fails. Two LangGraph graphs do the work: a chat graph that answers an agent turn by turn and remembers the conversation, and a ticket graph that drafts one reply per customer ticket. The graphs only compute. Services around them stream the answer, save the results and record every run.</p>
+      </header>
+
+<figure class="diagram">
+<div class="diagram__scroll">
+<svg viewBox="0 0 760 248" role="img" aria-label="The chat graph and the ticket graph, and the steps they share">
+<defs><marker id="ah-graphs" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="dg-head" d="M0,0 L10,5 L0,10 z"/></marker></defs>
+<rect class="dg-box" x="10" y="10" width="290" height="228" rx="12"/>
+<text class="dg-t" x="28" y="40" text-anchor="start">Chat graph</text>
+<text class="dg-l" x="28" y="72" text-anchor="start">RUNS</text>
+<text class="dg-m" x="28" y="89" text-anchor="start">every message an agent sends</text>
+<text class="dg-l" x="28" y="114" text-anchor="start">WRITES</text>
+<text class="dg-m" x="28" y="131" text-anchor="start">an answer for the agent, streamed</text>
+<text class="dg-l" x="28" y="156" text-anchor="start">MEMORY</text>
+<text class="dg-m" x="28" y="173" text-anchor="start">the session, checkpointed in MongoDB</text>
+<text class="dg-l" x="28" y="198" text-anchor="start">FAILED CHECK</text>
+<text class="dg-m" x="28" y="215" text-anchor="start">a retry for complaints, then a caveat</text>
+<rect class="dg-box" x="460" y="10" width="290" height="228" rx="12"/>
+<text class="dg-t" x="478" y="40" text-anchor="start">Ticket graph</text>
+<text class="dg-l" x="478" y="72" text-anchor="start">RUNS</text>
+<text class="dg-m" x="478" y="89" text-anchor="start">once per ticket, in the background</text>
+<text class="dg-l" x="478" y="114" text-anchor="start">WRITES</text>
+<text class="dg-m" x="478" y="131" text-anchor="start">a draft reply for the customer</text>
+<text class="dg-l" x="478" y="156" text-anchor="start">MEMORY</text>
+<text class="dg-m" x="478" y="173" text-anchor="start">none: each run reads the ticket</text>
+<text class="dg-l" x="478" y="198" text-anchor="start">FAILED CHECK</text>
+<text class="dg-m" x="478" y="215" text-anchor="start">one retry, then held for review</text>
+<text class="dg-l" x="380" y="72" text-anchor="middle">SHARED STEPS</text>
+<rect class="dg-store" x="325" y="84" width="110" height="30" rx="10"/>
+<text class="dg-t" x="380.0" y="103.5" text-anchor="middle">Input guard</text>
+<rect class="dg-store" x="325" y="122" width="110" height="30" rx="10"/>
+<text class="dg-t" x="380.0" y="141.5" text-anchor="middle">Policy search</text>
+<rect class="dg-store" x="325" y="160" width="110" height="30" rx="10"/>
+<text class="dg-t" x="380.0" y="179.5" text-anchor="middle">Case search</text>
+<rect class="dg-store" x="325" y="198" width="110" height="30" rx="10"/>
+<text class="dg-t" x="380.0" y="217.5" text-anchor="middle">Join</text>
+</svg>
+</div>
+<figcaption>Two graphs, one job each. The steps they share are written once.</figcaption>
+</figure>
+
+        <article class="note" id="orchestration-graphs">
+          <h2><a href="#orchestration-graphs">Two graphs, not one</a></h2>
+          <p>The two graphs do different jobs on different schedules. Chat answers an agent message by message and has to remember the conversation. A ticket run drafts a reply to a customer once per ticket, in the background, and keeps nothing between runs, because the ticket itself holds everything a run needs.</p>
+          <p>Tickets could have been one more lane in the chat graph. They got their own graph because that lane would have added ticket branches to the chat routing and ticket slots that sit empty on every chat turn, and every ticket change would have meant re-running the chat evals. The graphs share steps instead: the input guard, both searches and the join run in either. Their states use the same key names, so a shared step can read either one. On the ticket graph it is registered with the ticket state as its input; otherwise LangGraph would merge the chat state's slots into the ticket run.</p>
+                  <p>Both drawings below are rendered by LangGraph from the compiled graphs, so they show what actually runs. Select one to see it larger.</p>
+<div class="graph-pair">
+<figure>
+<a class="graph__link" href="assets/graph-chat.png" data-zoom><img class="graph__img" src="assets/graph-chat.png" width="1236" height="1615" loading="lazy" alt="The chat graph as drawn by LangGraph: input guard, analyze query, then the complaint lane, the lookup lane or small talk, then record turn and compact history."></a>
+<figcaption>The chat graph, 20 nodes, with both lanes drawn open.</figcaption>
+</figure>
+<figure>
+<a class="graph__link" href="assets/graph-ticket.png" data-zoom><img class="graph__img" src="assets/graph-ticket.png" width="707" height="901" loading="lazy" alt="The ticket graph as drawn by LangGraph: input guard, then classify ticket in parallel with analyze ticket, retrieval, find precedents, then draft reply and the output guard, or the no-match reply."></a>
+<figcaption>The ticket graph, 10 nodes.</figcaption>
+</figure>
+</div>
+        </article>
+
+        <article class="note" id="orchestration-chat">
+          <h2><a href="#orchestration-chat">The chat graph: one lane per turn</a></h2>
+          <p>Every message an agent sends is one run of the chat graph. The input guard checks it first, and a blocked message gets a fixed note telling the agent to handle the complaint by hand, with no model call. Otherwise one analysis call sorts the message into a complaint, a knowledge lookup or small talk, and the graph sends it down exactly one lane. Whichever lane runs, the turn ends the same way: the turn is stored, and the oldest turns are folded into a summary once the conversation grows long.</p>
+          <p>Each lane is a single node in the parent graph that holds a whole subgraph, so the parent graph stays small and each lane can be built and tested on its own. Each lane also has its own edge into the step that stores the turn. LangGraph treats one edge from a list of nodes as a join that waits for all of them, and only one lane ever runs, so a shared edge would never fire.</p>
+          <p>A blocked message is stored as "[message withheld]" rather than as typed. The guard masks personal data only on the allowed path, and a blocked message is the one most likely to hold something worth withholding.</p>
+<figure class="diagram">
+<div class="diagram__scroll">
+<svg viewBox="0 0 760 282" role="img" aria-label="The chat graph: guard, analyze, one lane, then store the turn">
+<defs><marker id="ah-chat" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="dg-head" d="M0,0 L10,5 L0,10 z"/></marker></defs>
+<rect class="dg-box" x="10" y="122" width="100" height="56" rx="10"/>
+<text class="dg-t" x="60.0" y="146.0" text-anchor="middle">Message</text>
+<text class="dg-s" x="60.0" y="163.0" text-anchor="middle">from an agent</text>
+<rect class="dg-box" x="140" y="122" width="110" height="56" rx="10"/>
+<text class="dg-t" x="195.0" y="146.0" text-anchor="middle">Input guard</text>
+<text class="dg-s" x="195.0" y="163.0" text-anchor="middle">mask, then check</text>
+<rect class="dg-box dg-dash" x="140" y="20" width="110" height="50" rx="10"/>
+<text class="dg-t" x="195.0" y="41.0" text-anchor="middle">Fixed note</text>
+<text class="dg-s" x="195.0" y="58.0" text-anchor="middle">no model call</text>
+<rect class="dg-box" x="285" y="122" width="110" height="56" rx="10"/>
+<text class="dg-t" x="340.0" y="146.0" text-anchor="middle">Analyze</text>
+<text class="dg-s" x="340.0" y="163.0" text-anchor="middle">one model call</text>
+<rect class="dg-box" x="440" y="30" width="140" height="50" rx="10"/>
+<text class="dg-t" x="510.0" y="51.0" text-anchor="middle">Complaint lane</text>
+<text class="dg-s" x="510.0" y="68.0" text-anchor="middle">subgraph</text>
+<rect class="dg-box" x="440" y="125" width="140" height="50" rx="10"/>
+<text class="dg-t" x="510.0" y="146.0" text-anchor="middle">Lookup lane</text>
+<text class="dg-s" x="510.0" y="163.0" text-anchor="middle">subgraph</text>
+<rect class="dg-box" x="440" y="220" width="140" height="50" rx="10"/>
+<text class="dg-t" x="510.0" y="241.0" text-anchor="middle">Small talk</text>
+<text class="dg-s" x="510.0" y="258.0" text-anchor="middle">no retrieval</text>
+<rect class="dg-accent" x="615" y="100" width="135" height="50" rx="10"/>
+<text class="dg-t" x="682.5" y="121.0" text-anchor="middle">Store the turn</text>
+<text class="dg-s" x="682.5" y="138.0" text-anchor="middle">both messages</text>
+<rect class="dg-store" x="615" y="195" width="135" height="50" rx="10"/>
+<text class="dg-t" x="682.5" y="216.0" text-anchor="middle">Fold old turns</text>
+<text class="dg-s" x="682.5" y="233.0" text-anchor="middle">only when long</text>
+<path class="dg-line" d="M110,150 L138,150" marker-end="url(#ah-chat)"/>
+<path class="dg-line" d="M195,122 L195,72" marker-end="url(#ah-chat)"/>
+<text class="dg-s" x="203" y="101" text-anchor="start">blocked</text>
+<path class="dg-line" d="M250,150 L283,150" marker-end="url(#ah-chat)"/>
+<path class="dg-line" d="M395,150 C418,150 418,55 438,55" marker-end="url(#ah-chat)"/>
+<path class="dg-line" d="M395,150 L438,150" marker-end="url(#ah-chat)"/>
+<path class="dg-line" d="M395,150 C418,150 418,245 438,245" marker-end="url(#ah-chat)"/>
+<path class="dg-line" d="M580,55 C598,55 598,125 613,125" marker-end="url(#ah-chat)"/>
+<path class="dg-line" d="M580,150 C598,150 598,125 613,125" marker-end="url(#ah-chat)"/>
+<path class="dg-line" d="M580,245 C598,245 598,125 613,125" marker-end="url(#ah-chat)"/>
+<path class="dg-line" d="M195,20 L195,8 L682,8 L682,98" marker-end="url(#ah-chat)"/>
+<path class="dg-line" d="M682,150 L682,193" marker-end="url(#ah-chat)"/>
+</svg>
+</div>
+<figcaption>One lane runs per turn. Every path, a blocked message included, ends by storing the turn.</figcaption>
+</figure>
+        </article>
+
+        <article class="note" id="orchestration-lanes">
+          <h2><a href="#orchestration-lanes">Inside a lane: parallel searches, then one decision at a time</a></h2>
+          <p>The complaint lane starts both searches at once, policies and past cases, and a join step waits for both before anything is decided. If no policy cleared the relevance gate, the lane ends at a no-match message. Otherwise the answer is written and checked by the output guard, which passes it, sends it back once, or hands it to a step that adds a caution banner. The lookup lane, for an agent's own questions, has the same shape with no retry.</p>
+          <p>The lanes have no checkpointer of their own. The parent graph stores the turn once, at the end, so nothing a lane does in between becomes a checkpoint.</p>
+<figure class="diagram">
+<div class="diagram__scroll">
+<svg viewBox="0 0 760 262" role="img" aria-label="The complaint lane: two searches, a join, then write, check and retry once">
+<defs><marker id="ah-lane" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="dg-head" d="M0,0 L10,5 L0,10 z"/></marker></defs>
+<rect class="dg-box" x="10" y="40" width="130" height="50" rx="10"/>
+<text class="dg-t" x="75.0" y="61.0" text-anchor="middle">Policy search</text>
+<text class="dg-s" x="75.0" y="78.0" text-anchor="middle">rewrites, one rerank</text>
+<rect class="dg-box" x="10" y="150" width="130" height="50" rx="10"/>
+<text class="dg-t" x="75.0" y="171.0" text-anchor="middle">Case search</text>
+<text class="dg-s" x="75.0" y="188.0" text-anchor="middle">one rerank, floor</text>
+<rect class="dg-box" x="165" y="95" width="100" height="50" rx="10"/>
+<text class="dg-t" x="215.0" y="116.0" text-anchor="middle">Join</text>
+<text class="dg-s" x="215.0" y="133.0" text-anchor="middle">waits for both</text>
+<polygon class="dg-box" points="280,120 325,88 370,120 325,152"/>
+<text class="dg-t" x="325" y="117" text-anchor="middle">Policy</text>
+<text class="dg-t" x="325" y="133" text-anchor="middle">match?</text>
+<rect class="dg-box dg-dash" x="275" y="205" width="100" height="46" rx="10"/>
+<text class="dg-t" x="325.0" y="224.0" text-anchor="middle">No match</text>
+<text class="dg-s" x="325.0" y="241.0" text-anchor="middle">fixed message</text>
+<rect class="dg-box" x="395" y="95" width="115" height="50" rx="10"/>
+<text class="dg-t" x="452.5" y="116.0" text-anchor="middle">Write answer</text>
+<text class="dg-s" x="452.5" y="133.0" text-anchor="middle">main model</text>
+<rect class="dg-box" x="535" y="95" width="110" height="50" rx="10"/>
+<text class="dg-t" x="590.0" y="116.0" text-anchor="middle">Output guard</text>
+<text class="dg-s" x="590.0" y="133.0" text-anchor="middle">checks the draft</text>
+<rect class="dg-accent" x="670" y="95" width="80" height="50" rx="10"/>
+<text class="dg-t" x="710.0" y="124.5" text-anchor="middle">Answer</text>
+<rect class="dg-box dg-dash" x="535" y="205" width="110" height="46" rx="10"/>
+<text class="dg-t" x="590.0" y="224.0" text-anchor="middle">Add caveat</text>
+<text class="dg-s" x="590.0" y="241.0" text-anchor="middle">keeps the draft</text>
+<path class="dg-line" d="M140,65 C152,65 152,120 163,120" marker-end="url(#ah-lane)"/>
+<path class="dg-line" d="M140,175 C152,175 152,120 163,120" marker-end="url(#ah-lane)"/>
+<path class="dg-line" d="M265,120 L278,120" marker-end="url(#ah-lane)"/>
+<path class="dg-line" d="M370,120 L393,120" marker-end="url(#ah-lane)"/>
+<path class="dg-line" d="M325,152 L325,203" marker-end="url(#ah-lane)"/>
+<text class="dg-s" x="333" y="182" text-anchor="start">no</text>
+<path class="dg-line" d="M510,120 L533,120" marker-end="url(#ah-lane)"/>
+<path class="dg-line" d="M645,120 L668,120" marker-end="url(#ah-lane)"/>
+<path class="dg-line" d="M590,95 L590,66 L452,66 L452,93" marker-end="url(#ah-lane)"/>
+<text class="dg-s" x="521" y="59" text-anchor="middle">fails: retry once, with the reasons</text>
+<path class="dg-line" d="M590,145 L590,203" marker-end="url(#ah-lane)"/>
+<text class="dg-s" x="598" y="182" text-anchor="start">fails again</text>
+</svg>
+</div>
+<figcaption>The complaint lane. The lookup lane has the same shape without the retry: a failed check goes straight to the caveat.</figcaption>
+</figure>
+        </article>
+
+        <article class="note" id="orchestration-retry">
+          <h2><a href="#orchestration-retry">One retry, with the reasons attached</a></h2>
+          <p>When the output guard rejects an answer, the writer runs again, and this time its prompt carries the draft that failed and the guard's reasons. The reasons are specific, such as a figure that appears in no source or a citation number that was never offered, so the second attempt knows exactly what to fix rather than rolling the dice again.</p>
+          <p>A flag set on the second run caps the loop at one retry. A draft that fails again isn't thrown away. In chat, the agent sees it under a caution banner that lists the failed checks, added without a model call, because an agent who can see the citations can still use what is right in it. On a ticket, it is saved marked as not grounded, with its reasons, and the review gate holds it for a person.</p>
+<figure class="diagram">
+<div class="diagram__scroll">
+<svg viewBox="0 0 760 214" role="img" aria-label="A failed draft and the guard's reason go back into the second prompt">
+<defs><marker id="ah-retry" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="dg-head" d="M0,0 L10,5 L0,10 z"/></marker></defs>
+<rect class="dg-box" x="10" y="40" width="210" height="130" rx="12"/>
+<text class="dg-l" x="28" y="66" text-anchor="start">FIRST DRAFT</text>
+<text class="dg-m" x="28" y="94" text-anchor="start">Returns are accepted</text>
+<text class="dg-m" x="28" y="112" text-anchor="start">within 60 days of</text>
+<text class="dg-m" x="28" y="130" text-anchor="start">delivery [2].</text>
+<rect class="dg-box" x="250" y="78" width="130" height="56" rx="10"/>
+<text class="dg-t" x="315.0" y="102.0" text-anchor="middle">Output guard</text>
+<text class="dg-s" x="315.0" y="119.0" text-anchor="middle">60 is in no source</text>
+<rect class="dg-accent" x="410" y="10" width="340" height="194" rx="12"/>
+<text class="dg-l" x="428" y="36" text-anchor="start">THE SECOND PROMPT ALSO CARRIES</text>
+<text class="dg-crumb" x="428" y="64" text-anchor="start">Previous draft</text>
+<text class="dg-m" x="428" y="82" text-anchor="start">Returns are accepted within 60 days of …</text>
+<text class="dg-crumb" x="428" y="112" text-anchor="start">Feedback</text>
+<text class="dg-m" x="428" y="130" text-anchor="start">The draft states the figures ['60'], which</text>
+<text class="dg-m" x="428" y="148" text-anchor="start">appear in no source. Remove every amount,</text>
+<text class="dg-m" x="428" y="166" text-anchor="start">period or percentage the sources do not give.</text>
+<path class="dg-line" d="M220,106 L248,106" marker-end="url(#ah-retry)"/>
+<path class="dg-line" d="M380,106 L408,106" marker-end="url(#ah-retry)"/>
+</svg>
+</div>
+<figcaption>An illustrative retry; the feedback is the figure check's own wording. A flag set on the second run stops a third.</figcaption>
+</figure>
+        </article>
+
+        <article class="note" id="orchestration-state">
+          <h2><a href="#orchestration-state">State that is cleared every turn</a></h2>
+          <p>Every step reads one shared state and returns only the slots it changed. In the chat state one slot accumulates, the transcript, which each turn appends to; every other slot is last-write-wins.</p>
+          <p>Because the checkpointer carries the state into the next turn, each turn starts by resetting every per-turn slot, and two of them show why that matters. A leftover "failed its check" flag would make the writer treat a new question as a retry and feed it the previous answer as the failed draft. A leftover "already retried" flag would switch the retry off for the rest of the session.</p>
+          <p>The ticket state has two slots that merge rather than overwrite, because parallel branches write to them: the errors, keyed by step, and the list of step timings.</p>
+<figure class="diagram">
+<div class="diagram__scroll">
+<svg viewBox="0 0 760 226" role="img" aria-label="Which parts of the chat state survive a turn">
+<defs><marker id="ah-state" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="dg-head" d="M0,0 L10,5 L0,10 z"/></marker></defs>
+<rect class="dg-store" x="10" y="10" width="300" height="206" rx="12"/>
+<text class="dg-l" x="28" y="38" text-anchor="start">CARRIED ACROSS TURNS</text>
+<text class="dg-m" x="28" y="68" text-anchor="start">The transcript, only ever appended</text>
+<text class="dg-m" x="28" y="94" text-anchor="start">The running summary</text>
+<text class="dg-m" x="28" y="120" text-anchor="start">How far the summary reaches</text>
+<text class="dg-s" x="28" y="160" text-anchor="start">Stored once per turn by the checkpointer.</text>
+<rect class="dg-box" x="340" y="10" width="410" height="206" rx="12"/>
+<text class="dg-l" x="358" y="38" text-anchor="start">RESET AT THE START OF EVERY TURN</text>
+<text class="dg-m" x="358" y="68" text-anchor="start">The question, and the text as typed</text>
+<text class="dg-m" x="358" y="94" text-anchor="start">Intent, rewrites and risk flags</text>
+<text class="dg-m" x="358" y="120" text-anchor="start">Retrieved policies and cases</text>
+<text class="dg-m" x="358" y="146" text-anchor="start">The draft and its citations</text>
+<text class="dg-m" x="358" y="172" text-anchor="start">The check result and the retry flag</text>
+<text class="dg-s" x="358" y="200" text-anchor="start">Retrieved chunks are also emptied before the turn is stored.</text>
+</svg>
+</div>
+<figcaption>Only the conversation survives a turn. Everything else starts empty, so nothing from the last answer leaks into the next.</figcaption>
+</figure>
+        </article>
+
+        <article class="note" id="orchestration-memory">
+          <h2><a href="#orchestration-memory">Memory: a summary plus the last six turns</a></h2>
+          <p>Chat conversations are stored by LangGraph's checkpointer in MongoDB, keyed by the agent and the session together. A session id sent by another agent starts a new conversation rather than opening theirs.</p>
+          <p>On each turn the model sees a running summary plus every turn not yet folded into it. Once those turns pass 6,000 tokens, everything but the last 6 turns is folded into the summary by the cheaper model, which keeps one section per complaint and stays under 600 words. A turn measured about 240 tokens on the generation eval, so the first summary lands around turn 25 and the next roughly every 19 turns. The fold runs after the answer has streamed; if it fails, the old summary stays and the next turn tries again. Citation numbers are stripped from remembered turns, because they pointed at that turn's sources, not this one's.</p>
+          <p>The conversation goes to the analysis step, which rewrites a follow-up into a standalone question, to the two answer writers, and to small talk, which can recap. It never goes to the guards: an earlier answer's claim would otherwise count as evidence for the next one.</p>
+          <p>The transcript itself is never trimmed. The summary only records how far it reaches, and the UI replays the whole conversation from the checkpoint, so there is no separate message table. The pattern follows LangMem's summarizer without installing the library. Long-term memory stores were left out: customer facts already live on the ticket, and a second store of personal data would complicate deletion requests. Before this, follow-ups were searched as written: see <a href="issues.html#issue-follow-ups">follow-up questions searched as fragments</a>.</p>
+<figure class="diagram">
+<div class="diagram__scroll">
+<svg viewBox="0 0 760 196" role="img" aria-label="A running summary, older turns not yet folded, and the last six turns">
+<defs><marker id="ah-memory" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="dg-head" d="M0,0 L10,5 L0,10 z"/></marker></defs>
+<rect class="dg-accent" x="10" y="54" width="250" height="64" rx="10"/>
+<text class="dg-t" x="135.0" y="82.0" text-anchor="middle">Running summary</text>
+<text class="dg-s" x="135.0" y="99.0" text-anchor="middle">one section per complaint</text>
+<rect class="dg-box" x="280" y="54" width="210" height="64" rx="10"/>
+<text class="dg-t" x="385.0" y="82.0" text-anchor="middle">Older turns</text>
+<text class="dg-s" x="385.0" y="99.0" text-anchor="middle">word for word, until folded</text>
+<rect class="dg-box" x="510" y="54" width="240" height="64" rx="10"/>
+<text class="dg-t" x="630.0" y="82.0" text-anchor="middle">Last 6 turns</text>
+<text class="dg-s" x="630.0" y="99.0" text-anchor="middle">always word for word</text>
+<path class="dg-line" d="M385,52 C385,18 135,18 135,50" marker-end="url(#ah-memory)"/>
+<text class="dg-s" x="260" y="22" text-anchor="middle">folded in at the end of a turn</text>
+<path class="dg-line" d="M280,134 L280,142 L750,142 L750,134"/>
+<text class="dg-s" x="515" y="164" text-anchor="middle">Not yet summarized. Once these pass 6,000 tokens,</text>
+<text class="dg-s" x="515" y="182" text-anchor="middle">all but the last 6 turns fold into the summary.</text>
+</svg>
+</div>
+<figcaption>What the model reads on each turn. The summary stays under 600 words.</figcaption>
+</figure>
+        </article>
+
+        <article class="note" id="orchestration-streaming">
+          <h2><a href="#orchestration-streaming">Streaming the answer</a></h2>
+          <p>The chat endpoint answers with a stream of server-sent events: tokens as the answer is written, then the cited sources, then a closing event with the message and session ids. Because the lanes are subgraphs, the graph is streamed with subgraph output turned on, and that stream carries the tokens of every model call in the turn, the analysis and guard calls included. Only tokens from the three steps that write an answer reach the browser.</p>
+          <p>Two cases need a correction. If the guard sends a draft back, the answer step starts again in a new graph step; the stream notices the change and sends a reset, and the browser drops the text it was showing. If a step replaced the answer without streaming it, as the caveat and the fixed notes do, the final text is compared with what streamed and sent after a reset.</p>
+          <p>The turn is checkpointed once, when the run finishes, rather than after every step, so a stream the browser abandons stores nothing. Once the stream is open an error can no longer be an HTTP 500, so it arrives as an error event with a fixed message, and the full error goes to the log.</p>
+<figure class="diagram">
+<div class="diagram__scroll">
+<svg viewBox="0 0 760 178" role="img" aria-label="Server-sent events for one turn whose first draft was sent back">
+<defs><marker id="ah-stream" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="dg-head" d="M0,0 L10,5 L0,10 z"/></marker></defs>
+<text class="dg-l" x="97" y="40" text-anchor="middle">FIRST DRAFT</text>
+<text class="dg-l" x="226" y="40" text-anchor="middle">GUARD SAYS NO</text>
+<text class="dg-l" x="357" y="40" text-anchor="middle">SECOND DRAFT</text>
+<text class="dg-l" x="539" y="40" text-anchor="middle">END</text>
+<rect class="dg-box" x="10" y="54" width="52" height="32" rx="10"/>
+<text class="dg-t" x="36.0" y="74.5" text-anchor="middle">token</text>
+<rect class="dg-box" x="68" y="54" width="52" height="32" rx="10"/>
+<text class="dg-t" x="94.0" y="74.5" text-anchor="middle">token</text>
+<rect class="dg-box" x="126" y="54" width="52" height="32" rx="10"/>
+<text class="dg-t" x="152.0" y="74.5" text-anchor="middle">token</text>
+<rect class="dg-accent" x="196" y="54" width="60" height="32" rx="10"/>
+<text class="dg-t" x="226.0" y="74.5" text-anchor="middle">reset</text>
+<rect class="dg-box" x="270" y="54" width="52" height="32" rx="10"/>
+<text class="dg-t" x="296.0" y="74.5" text-anchor="middle">token</text>
+<rect class="dg-box" x="328" y="54" width="52" height="32" rx="10"/>
+<text class="dg-t" x="354.0" y="74.5" text-anchor="middle">token</text>
+<rect class="dg-box" x="386" y="54" width="52" height="32" rx="10"/>
+<text class="dg-t" x="412.0" y="74.5" text-anchor="middle">token</text>
+<rect class="dg-box" x="460" y="54" width="80" height="32" rx="10"/>
+<text class="dg-t" x="500.0" y="74.5" text-anchor="middle">citations</text>
+<rect class="dg-box" x="560" y="54" width="58" height="32" rx="10"/>
+<text class="dg-t" x="589.0" y="74.5" text-anchor="middle">done</text>
+<rect class="dg-store" x="646" y="50" width="104" height="40" rx="10"/>
+<text class="dg-t" x="698.0" y="74.5" text-anchor="middle">Checkpoint</text>
+<path class="dg-line" d="M618,70 L644,70" marker-end="url(#ah-stream)"/>
+<text class="dg-s" x="226" y="108" text-anchor="middle">drop what was shown</text>
+<text class="dg-s" x="500" y="108" text-anchor="middle">cited sources only</text>
+<text class="dg-s" x="698" y="108" text-anchor="middle">written once</text>
+<rect class="dg-box dg-dash" x="10" y="128" width="608" height="40" rx="10"/>
+<text class="dg-s" x="314" y="153" text-anchor="middle">Tokens from the analysis and guard calls ride the same stream and are filtered out.</text>
+</svg>
+</div>
+<figcaption>One turn whose first draft failed its check: what the browser receives, then the turn's single checkpoint.</figcaption>
+</figure>
+        </article>
+
+        <article class="note" id="orchestration-tickets">
+          <h2><a href="#orchestration-tickets">Ticket runs: the graph computes, a service saves</a></h2>
+          <p>A ticket gets a run of the ticket graph when it is created, from the web form or an inbound email; when a department answers an escalation; when an agent asks for a redraft; and from a command-line tool that recovers a run that died. Each run is a background task, so the request that started it returns at once.</p>
+          <p>After the input guard, classification and drafting run in parallel. Classification ranks the departments that could own the complaint, suggests a severity and pulls out the category and identifiers. Drafting is the retrieval path from the previous area, then a step that finds past department answers worth citing, then a customer-facing draft checked by the output guard with one retry. When there is nothing at all to cite, the draft is a fixed holding reply with the ticket's reference number, and no model is called.</p>
+          <p>The graph only computes. A pipeline service around it saves the classification on the ticket, saves the draft as the ticket's next version along with every source it was offered, and then moves the ticket's status. There is no checkpointer: a department's answer starts a fresh run, with the answer as an extra source cited first.</p>
+          <p>Before a run starts, the ticket is moved to processing with a write that lands only if its status hasn't changed, so a second redraft click can't start a parallel run. See <a href="issues.html#issue-ticket-race">two requests could move the same ticket</a>.</p>
+<figure class="diagram">
+<div class="diagram__scroll">
+<svg viewBox="0 0 760 280" role="img" aria-label="The ticket graph: classification in parallel with retrieval and drafting">
+<defs><marker id="ah-ticket" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="dg-head" d="M0,0 L10,5 L0,10 z"/></marker></defs>
+<text class="dg-l" x="240" y="18" text-anchor="start">IN PARALLEL WITH DRAFTING</text>
+<rect class="dg-box" x="10" y="128" width="90" height="44" rx="10"/>
+<text class="dg-t" x="55.0" y="146.0" text-anchor="middle">Ticket</text>
+<text class="dg-s" x="55.0" y="163.0" text-anchor="middle">subject + body</text>
+<rect class="dg-box" x="120" y="128" width="95" height="44" rx="10"/>
+<text class="dg-t" x="167.5" y="146.0" text-anchor="middle">Input guard</text>
+<text class="dg-s" x="167.5" y="163.0" text-anchor="middle">mask, check</text>
+<rect class="dg-box dg-dash" x="120" y="228" width="95" height="40" rx="10"/>
+<text class="dg-t" x="167.5" y="244.0" text-anchor="middle">Stop</text>
+<text class="dg-s" x="167.5" y="261.0" text-anchor="middle">to review</text>
+<rect class="dg-accent" x="240" y="28" width="210" height="44" rx="10"/>
+<text class="dg-t" x="345.0" y="46.0" text-anchor="middle">Classify</text>
+<text class="dg-s" x="345.0" y="63.0" text-anchor="middle">department, severity, category</text>
+<rect class="dg-box" x="240" y="128" width="100" height="44" rx="10"/>
+<text class="dg-t" x="290.0" y="146.0" text-anchor="middle">Analyze</text>
+<text class="dg-s" x="290.0" y="163.0" text-anchor="middle">rewrites, risks</text>
+<rect class="dg-box" x="365" y="100" width="80" height="36" rx="10"/>
+<text class="dg-t" x="405.0" y="122.5" text-anchor="middle">Policies</text>
+<rect class="dg-box" x="365" y="164" width="80" height="36" rx="10"/>
+<text class="dg-t" x="405.0" y="186.5" text-anchor="middle">Cases</text>
+<rect class="dg-box" x="470" y="128" width="75" height="44" rx="10"/>
+<text class="dg-t" x="507.5" y="146.0" text-anchor="middle">Join</text>
+<text class="dg-s" x="507.5" y="163.0" text-anchor="middle">precedents</text>
+<rect class="dg-box dg-dash" x="455" y="228" width="105" height="40" rx="10"/>
+<text class="dg-t" x="507.5" y="244.0" text-anchor="middle">Holding reply</text>
+<text class="dg-s" x="507.5" y="261.0" text-anchor="middle">no model call</text>
+<rect class="dg-box" x="565" y="128" width="90" height="44" rx="10"/>
+<text class="dg-t" x="610.0" y="146.0" text-anchor="middle">Draft reply</text>
+<text class="dg-s" x="610.0" y="163.0" text-anchor="middle">main model</text>
+<rect class="dg-accent" x="675" y="128" width="75" height="44" rx="10"/>
+<text class="dg-t" x="712.5" y="146.0" text-anchor="middle">Check</text>
+<text class="dg-s" x="712.5" y="163.0" text-anchor="middle">grounding</text>
+<path class="dg-line" d="M100,150 L118,150" marker-end="url(#ah-ticket)"/>
+<path class="dg-line" d="M167,128 L167,50 L238,50" marker-end="url(#ah-ticket)"/>
+<path class="dg-line" d="M215,150 L238,150" marker-end="url(#ah-ticket)"/>
+<path class="dg-line" d="M167,172 L167,226" marker-end="url(#ah-ticket)"/>
+<text class="dg-s" x="175" y="203" text-anchor="start">blocked</text>
+<path class="dg-line" d="M340,150 C352,150 352,118 363,118" marker-end="url(#ah-ticket)"/>
+<path class="dg-line" d="M340,150 C352,150 352,182 363,182" marker-end="url(#ah-ticket)"/>
+<path class="dg-line" d="M445,118 C458,118 458,150 468,150" marker-end="url(#ah-ticket)"/>
+<path class="dg-line" d="M445,182 C458,182 458,150 468,150" marker-end="url(#ah-ticket)"/>
+<path class="dg-line" d="M507,172 L507,226" marker-end="url(#ah-ticket)"/>
+<text class="dg-s" x="515" y="203" text-anchor="start">nothing to cite</text>
+<path class="dg-line" d="M545,150 L563,150" marker-end="url(#ah-ticket)"/>
+<path class="dg-line" d="M655,150 L673,150" marker-end="url(#ah-ticket)"/>
+<path class="dg-line" d="M712,128 L712,104 L610,104 L610,126" marker-end="url(#ah-ticket)"/>
+<text class="dg-s" x="661" y="97" text-anchor="middle">retry once</text>
+</svg>
+</div>
+<figcaption>One run per ticket. The graph ends where its arrows stop; a service then saves what it produced and moves the ticket on.</figcaption>
+</figure>
+        </article>
+
+        <article class="note" id="orchestration-records">
+          <h2><a href="#orchestration-records">Failures recorded, and every run on record</a></h2>
+          <p>In the ticket graph, each step that can fail on its own (classification, each search, the precedent lookup and the draft) is wrapped so that an exception is recorded under the step's name instead of ending the run. A failed draft therefore still leaves the classification to save. The routing reads the same record: a failed search stops the run before drafting, and a failed draft is never sent to the guard, which would keep sending it back.</p>
+          <p>Every step is also wrapped with a timer, and a callback on the run collects each model call's tokens and cost. The pipeline saves all of it as one row per run.</p>
+          <p>Each saved draft and classification records the model and prompt version that produced it, and the draft keeps the run's trace id, so feedback on a draft leads back to the exact run in LangSmith. Prompts are versioned files, a system and a human message per version, and a setting picks the version, so a prompt change is a new version that the evals can compare with the old one. Models are settings too: a main model writes the answers and drafts, a cheaper one handles analysis, classification and summaries, and the guard's judge has its own. Calls through OpenRouter time out after 30 seconds.</p>
+<figure class="diagram">
+<div class="diagram__scroll">
+<svg viewBox="0 0 760 234" role="img" aria-label="What is saved for every ticket run">
+<defs><marker id="ah-runs" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="dg-head" d="M0,0 L10,5 L0,10 z"/></marker></defs>
+<rect class="dg-box" x="10" y="10" width="740" height="214" rx="12"/>
+<text class="dg-l" x="28" y="38" text-anchor="start">ONE ROW PER TICKET RUN</text>
+<text class="dg-l" x="28" y="70" text-anchor="start">WHY IT RAN</text>
+<text class="dg-m" x="150" y="70" text-anchor="start">created, a department's answer, a redraft, or the command line</text>
+<text class="dg-l" x="28" y="96" text-anchor="start">HOW IT ENDED</text>
+<text class="dg-m" x="150" y="96" text-anchor="start">succeeded, no match, blocked or failed, and the status it was gated to</text>
+<text class="dg-l" x="28" y="122" text-anchor="start">STEPS</text>
+<text class="dg-m" x="150" y="122" text-anchor="start">each step's name, start time, duration and whether it worked</text>
+<text class="dg-l" x="28" y="148" text-anchor="start">ERRORS</text>
+<text class="dg-m" x="150" y="148" text-anchor="start">the error of each step that failed, by step</text>
+<text class="dg-l" x="28" y="174" text-anchor="start">MODEL CALLS</text>
+<text class="dg-m" x="150" y="174" text-anchor="start">each call's step, model, tokens, and the cost OpenRouter billed</text>
+<text class="dg-l" x="28" y="200" text-anchor="start">ALSO</text>
+<text class="dg-m" x="150" y="200" text-anchor="start">total latency, the review reasons, the classification</text>
+</svg>
+</div>
+<figcaption>The admin's activity page reads these rows. Chat turns count toward the metrics only.</figcaption>
+</figure>
+        </article>
+
+      <nav class="area__pager" aria-label="Pages">
+        <a href="retrieval.html">← Retrieval</a>
+        <a href="safety.html">Next: Safety →</a>
+      </nav>
+    </main>
+  </div>
+
+  <footer class="footer">
+    <p>Resolvr · built by Abhimanyu Dasarwar</p>
+  </footer>
+
+  <script type="module" src="zoom.js"></script>
+  <script type="module" src="engineering.js"></script>
+</body>
+</html>

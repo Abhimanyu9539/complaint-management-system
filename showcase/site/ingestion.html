@@ -1,0 +1,366 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Ingestion — Resolvr engineering notes</title>
+  <meta name="description" content="How Resolvr's ingestion works, note by note.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,500;9..144,600&family=Inter:wght@400;500;600&display=swap">
+  <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+
+  <header class="topbar">
+    <nav class="topbar__inner" aria-label="Site">
+      <a class="brand" href="index.html">Resolvr</a>
+      <ul class="topbar__links">
+        <li><a href="index.html">Project page</a></li>
+        <li><a href="engineering.html">Engineering notes</a></li>
+        <li><a href="issues.html">Issues and fixes</a></li>
+        <li><a href="https://github.com/Abhimanyu9539/complaint-management-system">GitHub</a></li>
+      </ul>
+    </nav>
+  </header>
+
+  <div class="notes">
+    <aside class="notes__side">
+      <details class="notes__toc" open>
+      <summary class="notes__navtitle">Contents</summary>
+      <nav class="notes__nav" aria-label="Engineering notes">
+        <ol class="notes__areas">
+          <li><a class="notes__area" href="engineering.html">Overview</a></li>
+          <li>
+            <a class="notes__area" href="ingestion.html" aria-current="page">Ingestion</a>
+            <ol class="notes__entries">
+              <li><a href="#ingestion-corpora">Two corpora, two collections</a></li>
+              <li><a href="#ingestion-chunking">Policies split on their headings</a></li>
+              <li><a href="#ingestion-hash-key">The hash key</a></li>
+              <li><a href="#ingestion-point-ids">Point IDs that never duplicate</a></li>
+              <li><a href="#ingestion-write-order">Postgres first, Qdrant second</a></li>
+              <li><a href="#ingestion-collections">Collections built for hybrid search</a></li>
+              <li><a href="#ingestion-reindex">Re-indexing after a setting change</a></li>
+              <li><a href="#ingestion-admin">Ingestion from the admin panel</a></li>
+            </ol>
+          </li>
+          <li><a class="notes__area" href="retrieval.html">Retrieval</a></li>
+          <li><a class="notes__area" href="orchestration.html">Orchestration</a></li>
+          <li><a class="notes__area" href="safety.html">Safety</a></li>
+          <li><a class="notes__area" href="review.html">Review and escalation</a></li>
+          <li><a class="notes__area" href="channels.html">Channels</a></li>
+          <li><a class="notes__area" href="flywheel.html">Data flywheel</a></li>
+          <li><a class="notes__area" href="evals.html">Evals</a></li>
+          <li><a class="notes__area" href="operations.html">Operations</a></li>
+        </ol>
+        <a class="notes__out" href="issues.html">Issues and fixes →</a>
+      </nav>
+      </details>
+    </aside>
+
+    <main id="main" class="notes__main">
+      <header class="notes__head">
+        <p class="notes__kicker">Engineering notes · Area 1</p>
+        <h1>Ingestion</h1>
+        <p class="section__lede">Two kinds of document feed every draft: resolved cases, which show what was done last time, and policies, which say what an agent may offer. Ingestion turns both into searchable points in Qdrant, while Postgres keeps the text. It is built to be cheap and safe to re-run, because it runs often: on admin clicks, on every tuning change, and every night when the flywheel adds new cases.</p>
+      </header>
+
+<figure class="diagram">
+<div class="diagram__scroll">
+<svg viewBox="0 0 760 290" role="img" aria-label="The ingestion path for one document">
+<defs><marker id="ah-flow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="dg-head" d="M0,0 L10,5 L0,10 z"/></marker></defs>
+<rect class="dg-box" x="10" y="42" width="130" height="56" rx="10"/>
+<text class="dg-t" x="75.0" y="66.0" text-anchor="middle">One document</text>
+<text class="dg-s" x="75.0" y="83.0" text-anchor="middle">case or policy</text>
+<polygon class="dg-box" points="165,70 230,28 295,70 230,112"/>
+<text class="dg-t" x="230" y="66" text-anchor="middle">Hash key</text>
+<text class="dg-t" x="230" y="82" text-anchor="middle">matches?</text>
+<rect class="dg-box" x="340" y="42" width="150" height="56" rx="10"/>
+<text class="dg-t" x="415.0" y="66.0" text-anchor="middle">Split into chunks</text>
+<text class="dg-s" x="415.0" y="83.0" text-anchor="middle">policy by headings</text>
+<rect class="dg-store" x="530" y="42" width="150" height="56" rx="10"/>
+<text class="dg-t" x="605.0" y="66.0" text-anchor="middle">Postgres rows</text>
+<text class="dg-s" x="605.0" y="83.0" text-anchor="middle">source of truth</text>
+<rect class="dg-box dg-dash" x="170" y="150" width="120" height="50" rx="10"/>
+<text class="dg-t" x="230.0" y="171.0" text-anchor="middle">Skip</text>
+<text class="dg-s" x="230.0" y="188.0" text-anchor="middle">no embedding calls</text>
+<rect class="dg-box" x="530" y="220" width="150" height="56" rx="10"/>
+<text class="dg-t" x="605.0" y="244.0" text-anchor="middle">Embed</text>
+<text class="dg-s" x="605.0" y="261.0" text-anchor="middle">dense + BM25</text>
+<rect class="dg-store" x="340" y="220" width="150" height="56" rx="10"/>
+<text class="dg-t" x="415.0" y="244.0" text-anchor="middle">Qdrant points</text>
+<text class="dg-s" x="415.0" y="261.0" text-anchor="middle">IDs from content</text>
+<rect class="dg-box" x="170" y="220" width="130" height="56" rx="10"/>
+<text class="dg-t" x="235.0" y="244.0" text-anchor="middle">Remove stale</text>
+<text class="dg-s" x="235.0" y="261.0" text-anchor="middle">points left behind</text>
+<rect class="dg-accent" x="10" y="220" width="130" height="56" rx="10"/>
+<text class="dg-t" x="75.0" y="244.0" text-anchor="middle">Mark indexed</text>
+<text class="dg-s" x="75.0" y="261.0" text-anchor="middle">status in Postgres</text>
+<path class="dg-line" d="M140,70 L163,70" marker-end="url(#ah-flow)"/>
+<path class="dg-line" d="M295,70 L338,70" marker-end="url(#ah-flow)"/>
+<text class="dg-s" x="316" y="62" text-anchor="middle">no</text>
+<path class="dg-line" d="M490,70 L528,70" marker-end="url(#ah-flow)"/>
+<path class="dg-line" d="M230,112 L230,148" marker-end="url(#ah-flow)"/>
+<text class="dg-s" x="240" y="134">yes</text>
+<path class="dg-line" d="M605,98 L605,218" marker-end="url(#ah-flow)"/>
+<path class="dg-line" d="M530,248 L492,248" marker-end="url(#ah-flow)"/>
+<path class="dg-line" d="M340,248 L302,248" marker-end="url(#ah-flow)"/>
+<path class="dg-line" d="M170,248 L142,248" marker-end="url(#ah-flow)"/>
+</svg>
+</div>
+<figcaption>One document's path. An unchanged document stops at the hash key; everything else ends indexed.</figcaption>
+</figure>
+
+        <article class="note" id="ingestion-corpora">
+          <h2><a href="#ingestion-corpora">Two corpora, two collections</a></h2>
+          <p>Resolvr draws on two kinds of document. A resolved case is a short record: the complaint, the
+            department's guidance if it was escalated, and the resolution. A policy is a long document of
+            numbered clauses. Each corpus has its own Qdrant collection with its own filter indexes: cases
+            are filtered by department and category, policies by department and by whether they are
+            published. The two are searched in parallel, each with its own result count and relevance
+            threshold, and either one can be rebuilt without touching the other. BM25 learns its term
+            weights per collection, so raw scores from the two are never compared; only the reranker's
+            scores are.</p>
+          <p>A case is embedded whole, as one labelled block (complaint, department guidance, resolution), so
+            a hit reads as "this was the complaint, and this is what we did about it". A policy's header
+            (title, department, version, effective date) goes to its Postgres row, and only the body is
+            chunked. A policy with no department applies company-wide. Seeded policies are stored as
+            published, and policy search filters on that inside Qdrant, so a draft policy is never
+            retrieved.</p>
+          <p>The seed corpus is 20 cases and 34 policies, 16 of them company-wide. It makes 20 case points and
+            285 policy points.</p>
+        </article>
+
+        <article class="note" id="ingestion-chunking">
+          <h2><a href="#ingestion-chunking">Policies split on their headings</a></h2>
+          <p>A policy is split on its three heading levels first: title, section, clause. Only a section
+            longer than 800 tokens would then be split by size, with 100 tokens of overlap. The heading lines
+            are taken out of the body and put back as a breadcrumb at the top of each chunk, in document
+            order, for example <em>Product Warranty Policy &gt; 2. Manufacturing Defects &gt; 2.3 Structural
+            and Component Failures</em>.</p>
+<figure class="diagram">
+<div class="diagram__scroll">
+<svg viewBox="0 0 760 245" role="img" aria-label="A policy split on its headings into chunks with breadcrumbs">
+<defs><marker id="ah-chunk" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="dg-head" d="M0,0 L10,5 L0,10 z"/></marker></defs>
+<rect class="dg-box" x="10" y="20" width="300" height="210" rx="10"/>
+<text class="dg-l" x="24" y="40">POLICY FILE</text>
+<text class="dg-t" x="24" y="64"># Product Warranty Policy</text>
+<text class="dg-s" x="36" y="88">## 2. Manufacturing Defects</text>
+<text class="dg-s" x="48" y="110">### 2.3 Structural and Component Failures</text>
+<rect class="dg-bar" x="48" y="122" width="230" height="6" rx="3"/>
+<rect class="dg-bar" x="48" y="136" width="200" height="6" rx="3"/>
+<rect class="dg-bar" x="48" y="150" width="215" height="6" rx="3"/>
+<text class="dg-s" x="36" y="180">## 3. Accidental Damage (Exclusions)</text>
+<rect class="dg-bar" x="48" y="192" width="220" height="6" rx="3"/>
+<rect class="dg-bar" x="48" y="206" width="180" height="6" rx="3"/>
+<path class="dg-line" d="M318,125 C345,125 345,70 372,70" marker-end="url(#ah-chunk)"/>
+<path class="dg-line" d="M318,125 C345,125 345,182 372,182" marker-end="url(#ah-chunk)"/>
+<rect class="dg-accent" x="380" y="20" width="370" height="100" rx="10"/>
+<text class="dg-crumb" x="396" y="42">Product Warranty Policy &gt; 2. Manufacturing Defects &gt;</text>
+<text class="dg-crumb" x="396" y="58">2.3 Structural and Component Failures</text>
+<rect class="dg-bar" x="396" y="74" width="330" height="6" rx="3"/>
+<rect class="dg-bar" x="396" y="88" width="300" height="6" rx="3"/>
+<rect class="dg-bar" x="396" y="102" width="250" height="6" rx="3"/>
+<rect class="dg-accent" x="380" y="134" width="370" height="96" rx="10"/>
+<text class="dg-crumb" x="396" y="156">Product Warranty Policy &gt;</text>
+<text class="dg-crumb" x="396" y="172">3. Accidental Damage (Exclusions)</text>
+<rect class="dg-bar" x="396" y="190" width="320" height="6" rx="3"/>
+<rect class="dg-bar" x="396" y="204" width="260" height="6" rx="3"/>
+</svg>
+</div>
+<figcaption>Heading lines leave the body and come back as a breadcrumb at the top of each chunk.</figcaption>
+</figure>
+          <p>The policies are written in clauses, so a clause is the unit that gets retrieved and cited. The
+            breadcrumb tells the drafter, and the agent reading the draft, exactly which clause a citation
+            quotes. Because it is part of the embedded text, a clause's place in its policy is also part of
+            what search matches on. Tokens are counted with the embedding model's own tokenizer and stored
+            with each chunk.</p>
+          <p>On the seed corpus this gives 285 chunks from 34 policies, 6 to 11 per policy, with a median of
+            122 tokens and a largest of 676. The 800-token limit never triggers: every section fits, so every
+            chunk is a whole clause or section.</p>
+        </article>
+
+        <article class="note" id="ingestion-hash-key">
+          <h2><a href="#ingestion-hash-key">The hash key: skip what hasn't changed</a></h2>
+          <p>Every ingest embeds text, which costs money and time, and the corpus is re-run often. So each
+            document carries a hash key, and an unchanged document is skipped without a single embedding
+            call. The key is a SHA-256 of the document's text together with its <em>recipe</em>, the settings
+            that decide how it is processed:</p>
+          <ul>
+            <li><strong>Policy recipe:</strong> chunk size, overlap, embedding model, vector dimensions, and a
+              version label that is raised when the heading rules change.</li>
+            <li><strong>Case recipe:</strong> embedding model, vector dimensions, and a version label that is
+              raised when the layout of the case text changes.</li>
+          </ul>
+          <p>A document is skipped only when it is already indexed and its key matches. A chunking change
+            changes every policy's key, so the next run re-ingests each policy once and then goes back to
+            skipping. A force option re-ingests anyway, for a change no recipe captures. The first version
+            hashed the text alone, which went wrong in a quiet way: see
+            <a href="issues.html#issue-skipped">tuning changes re-ran as "skipped"</a>.</p>
+        </article>
+
+        <article class="note" id="ingestion-point-ids">
+          <h2><a href="#ingestion-point-ids">Point IDs that never duplicate</a></h2>
+          <p>Each chunk also gets its own SHA-256, of its text alone. A point's ID is a name-based UUID
+            (version 5), built under a fixed namespace from three things: the document's ID, the chunk's
+            position and that chunk hash. Unchanged text at the same position gets the same ID and overwrites
+            its own point, and edited text gets a new one. With random IDs, which is what the library uses
+            when it is given none, every re-ingest would add another copy of each chunk.</p>
+          <p>Before writing, the pipeline lists the document's current point IDs. After writing, it deletes the
+            ones no longer in use. New points go in before old ones come out, so a document is never missing
+            from search. Chunk rows in Postgres follow the same rule: they are written by position, and rows
+            past the new end are deleted when a document gets shorter.</p>
+          <p>The chunk hash is kept apart from the hash key on purpose. If it included the recipe, every
+            recipe change would give new IDs to text nobody had edited.</p>
+<figure class="diagram">
+<div class="diagram__scroll">
+<svg viewBox="0 0 760 205" role="img" aria-label="The document hash key and the chunk hash">
+<defs><marker id="ah-hash" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="dg-head" d="M0,0 L10,5 L0,10 z"/></marker></defs>
+<text class="dg-l" x="10" y="20">PER DOCUMENT</text>
+<rect class="dg-box" x="10" y="34" width="150" height="52" rx="10"/>
+<text class="dg-t" x="85.0" y="56.0" text-anchor="middle">Document text</text>
+<text class="dg-s" x="85.0" y="73.0" text-anchor="middle">+ recipe</text>
+<rect class="dg-box" x="195" y="34" width="96" height="52" rx="10"/>
+<text class="dg-t" x="243.0" y="64.5" text-anchor="middle">SHA-256</text>
+<rect class="dg-accent" x="326" y="34" width="130" height="52" rx="10"/>
+<text class="dg-t" x="391.0" y="56.0" text-anchor="middle">Hash key</text>
+<text class="dg-s" x="391.0" y="73.0" text-anchor="middle">stored per document</text>
+<rect class="dg-box" x="491" y="34" width="259" height="52" rx="10"/>
+<text class="dg-t" x="620.5" y="56.0" text-anchor="middle">Indexed and key matches?</text>
+<text class="dg-s" x="620.5" y="73.0" text-anchor="middle">then skip: no embedding calls</text>
+<path class="dg-line" d="M160,60 L193,60" marker-end="url(#ah-hash)"/>
+<path class="dg-line" d="M291,60 L324,60" marker-end="url(#ah-hash)"/>
+<path class="dg-line" d="M456,60 L489,60" marker-end="url(#ah-hash)"/>
+<text class="dg-l" x="10" y="124">PER CHUNK</text>
+<rect class="dg-box" x="10" y="138" width="150" height="52" rx="10"/>
+<text class="dg-t" x="85.0" y="160.0" text-anchor="middle">Chunk text</text>
+<text class="dg-s" x="85.0" y="177.0" text-anchor="middle">text only, no recipe</text>
+<rect class="dg-box" x="195" y="138" width="96" height="52" rx="10"/>
+<text class="dg-t" x="243.0" y="168.5" text-anchor="middle">SHA-256</text>
+<rect class="dg-box" x="326" y="138" width="130" height="52" rx="10"/>
+<text class="dg-t" x="391.0" y="160.0" text-anchor="middle">Chunk hash</text>
+<text class="dg-s" x="391.0" y="177.0" text-anchor="middle">never versioned</text>
+<rect class="dg-box" x="491" y="138" width="110" height="52" rx="10"/>
+<text class="dg-t" x="546.0" y="160.0" text-anchor="middle">UUID v5</text>
+<text class="dg-s" x="546.0" y="177.0" text-anchor="middle">+ doc ID, position</text>
+<rect class="dg-accent" x="630" y="138" width="120" height="52" rx="10"/>
+<text class="dg-t" x="690.0" y="160.0" text-anchor="middle">Point ID</text>
+<text class="dg-s" x="690.0" y="177.0" text-anchor="middle">same text, same ID</text>
+<path class="dg-line" d="M160,164 L193,164" marker-end="url(#ah-hash)"/>
+<path class="dg-line" d="M291,164 L324,164" marker-end="url(#ah-hash)"/>
+<path class="dg-line" d="M456,164 L489,164" marker-end="url(#ah-hash)"/>
+<path class="dg-line" d="M601,164 L628,164" marker-end="url(#ah-hash)"/>
+</svg>
+</div>
+<figcaption>The hash key decides whether to re-ingest. The chunk hash decides a point's identity, so it never includes the recipe.</figcaption>
+</figure>
+        </article>
+
+        <article class="note" id="ingestion-write-order">
+          <h2><a href="#ingestion-write-order">Postgres first, Qdrant second</a></h2>
+          <p>Postgres is the source of truth for chunk text, and Qdrant is an index that can be rebuilt from
+            it. Every ingest runs in a fixed order: mark the document <em>processing</em>, write its chunk rows
+            to Postgres, embed and write the points to Qdrant, remove stale points, then mark it
+            <em>indexed</em>. Each point carries the ID of its Postgres chunk row.</p>
+<figure class="diagram">
+<div class="diagram__scroll">
+<svg viewBox="0 0 760 168" role="img" aria-label="The order an ingest writes in">
+<defs><marker id="ah-order" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="dg-head" d="M0,0 L10,5 L0,10 z"/></marker></defs>
+<rect class="dg-box" x="10" y="30" width="132" height="56" rx="10"/>
+<text class="dg-t" x="76.0" y="54.0" text-anchor="middle">Mark processing</text>
+<text class="dg-s" x="76.0" y="71.0" text-anchor="middle">Postgres</text>
+<rect class="dg-store" x="162" y="30" width="132" height="56" rx="10"/>
+<text class="dg-t" x="228.0" y="54.0" text-anchor="middle">Write chunk rows</text>
+<text class="dg-s" x="228.0" y="71.0" text-anchor="middle">Postgres</text>
+<rect class="dg-store" x="314" y="30" width="132" height="56" rx="10"/>
+<text class="dg-t" x="380.0" y="54.0" text-anchor="middle">Write points</text>
+<text class="dg-s" x="380.0" y="71.0" text-anchor="middle">Qdrant</text>
+<rect class="dg-store" x="466" y="30" width="132" height="56" rx="10"/>
+<text class="dg-t" x="532.0" y="54.0" text-anchor="middle">Remove stale</text>
+<text class="dg-s" x="532.0" y="71.0" text-anchor="middle">Qdrant</text>
+<rect class="dg-accent" x="618" y="30" width="132" height="56" rx="10"/>
+<text class="dg-t" x="684.0" y="54.0" text-anchor="middle">Mark indexed</text>
+<text class="dg-s" x="684.0" y="71.0" text-anchor="middle">Postgres</text>
+<path class="dg-line" d="M142,58 L160,58" marker-end="url(#ah-order)"/>
+<path class="dg-line" d="M294,58 L312,58" marker-end="url(#ah-order)"/>
+<path class="dg-line" d="M446,58 L464,58" marker-end="url(#ah-order)"/>
+<path class="dg-line" d="M598,58 L616,58" marker-end="url(#ah-order)"/>
+<path class="dg-line dg-dash" d="M10,102 L10,112 L598,112 L598,102"/>
+<text class="dg-s" x="304" y="136" text-anchor="middle">A crash anywhere here leaves the document at processing:</text>
+<text class="dg-s" x="304" y="154" text-anchor="middle">the dashboard shows it, and a re-run finishes it, stale points included.</text>
+</svg>
+</div>
+<figcaption>Postgres is written first, so Qdrant never holds points for a document Postgres doesn't know about.</figcaption>
+</figure>
+          <p>In this order, a crash can only leave a document stuck at <em>processing</em>, which the admin
+            dashboard shows and a re-run finishes. It can't leave points in Qdrant for a document that Postgres doesn't
+            know about.</p>
+          <p>A failure marks both the document and its job <em>failed</em>, with the error. That bookkeeping is
+            wrapped on its own, so if Postgres is what broke, a second error doesn't hide the first. Removing a
+            case runs in the opposite order: flag its row as being deleted, remove its points, then delete the
+            row.</p>
+        </article>
+
+        <article class="note" id="ingestion-collections">
+          <h2><a href="#ingestion-collections">Collections built for hybrid search</a></h2>
+          <p>Each point holds a dense vector (<code>text-embedding-3-small</code>, 1,536 dimensions, cosine) and
+            a BM25 sparse vector. The BM25 vector is computed locally with fastembed, so it costs no API call.
+            Together they let a point be found by meaning and by exact terms such as order numbers and error
+            codes.</p>
+          <p>Two settings here fail without any error if they are wrong, so both are set once, in one place.
+            The sparse vector uses Qdrant's IDF modifier; without it, Qdrant scores raw term counts and BM25
+            quietly gets worse. And LangChain nests a document's metadata one level down, so every filter and
+            keyword index uses that nested path; one on the bare field name would match nothing. Every field
+            that search filters on (department, category, publication state) has a keyword index.</p>
+          <p>The set-up is safe to re-run, and it logs what Qdrant actually stored.</p>
+        </article>
+
+        <article class="note" id="ingestion-reindex">
+          <h2><a href="#ingestion-reindex">Re-indexing after a setting change</a></h2>
+          <p>Qdrant can't change a collection's vector size in place, so a new embedding model means rebuilding
+            the collection. One re-index command does it. It logs the settings it applies (embedding model and
+            dimensions, chunk size and overlap, result counts, collection names), creates the collections
+            again, then re-ingests the whole corpus with the hash check forced off. A keep option reuses the
+            existing collections when the vector size hasn't changed.</p>
+          <p>Forcing is built in rather than left as a flag to remember: after a drop, Postgres still marks
+            every document <em>indexed</em>, so a normal run would skip them all and leave the new collection
+            empty. Logging the settings first means each run's logs say which configuration produced the
+            numbers the evals then measure. Search finds nothing until a full rebuild finishes, so this is a
+            tuning tool, not something to run under live traffic.</p>
+        </article>
+
+        <article class="note" id="ingestion-admin">
+          <h2><a href="#ingestion-admin">Ingestion from the admin panel</a></h2>
+          <p>From the admin panel, an admin can ingest a document from the corpus, retry a failed job, or
+            re-run a document stuck at <em>processing</em>. A trigger writes a <em>queued</em> job row straight
+            away and returns its ID, and the embedding runs as a background task. The job moves from queued to
+            running to done or failed, with its chunk and point counts. Because the job lives in Postgres,
+            progress is still there after a page refresh.</p>
+          <p>Only one run per corpus is allowed at a time, because two would race on the same chunk rows and
+            points, which are keyed by document, not by run. A second click fails with "already running"
+            rather than waiting silently in a queue. The guard is held in memory, so it assumes a single API
+            process.</p>
+          <p>To re-ingest, a case's text is rebuilt from its own row, and a policy's comes from file storage,
+            with the seed file as a fallback. Policy files are uploaded to Supabase Storage so a citation can
+            open the source document, and they are served as plain text so the browser shows them instead of
+            downloading them. A failed upload doesn't block indexing and doesn't clear a file link that already
+            worked. Ingest runs are traced in their own LangSmith project, so they don't bury the chat
+            traces.</p>
+        </article>
+
+      <nav class="area__pager" aria-label="Pages">
+        <a href="engineering.html">← Overview</a>
+        <a href="retrieval.html">Next: Retrieval →</a>
+      </nav>
+    </main>
+  </div>
+
+  <footer class="footer">
+    <p>Resolvr · built by Abhimanyu Dasarwar</p>
+  </footer>
+
+  <script type="module" src="engineering.js"></script>
+</body>
+</html>

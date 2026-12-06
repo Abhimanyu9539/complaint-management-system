@@ -1,0 +1,424 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Safety — Resolvr engineering notes</title>
+  <meta name="description" content="How Resolvr's safety checks work, note by note.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,500;9..144,600&family=Inter:wght@400;500;600&display=swap">
+  <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+
+  <header class="topbar">
+    <nav class="topbar__inner" aria-label="Site">
+      <a class="brand" href="index.html">Resolvr</a>
+      <ul class="topbar__links">
+        <li><a href="index.html">Project page</a></li>
+        <li><a href="engineering.html">Engineering notes</a></li>
+        <li><a href="issues.html">Issues and fixes</a></li>
+        <li><a href="https://github.com/Abhimanyu9539/complaint-management-system">GitHub</a></li>
+      </ul>
+    </nav>
+  </header>
+
+  <div class="notes">
+    <aside class="notes__side">
+      <details class="notes__toc" open>
+      <summary class="notes__navtitle">Contents</summary>
+      <nav class="notes__nav" aria-label="Engineering notes">
+        <ol class="notes__areas">
+          <li><a class="notes__area" href="engineering.html">Overview</a></li>
+          <li><a class="notes__area" href="ingestion.html">Ingestion</a></li>
+          <li><a class="notes__area" href="retrieval.html">Retrieval</a></li>
+          <li><a class="notes__area" href="orchestration.html">Orchestration</a></li>
+          <li>
+            <a class="notes__area" href="safety.html" aria-current="page">Safety</a>
+            <ol class="notes__entries">
+              <li><a href="#safety-policy">Rules from the corpus</a></li>
+              <li><a href="#safety-masking">Masking before any model</a></li>
+              <li><a href="#safety-grounding">Grounding checks</a></li>
+              <li><a href="#safety-rails">LLM-judged rails, off</a></li>
+              <li><a href="#safety-fail-closed">When a check can't run</a></li>
+              <li><a href="#safety-cases">Scrubbing past cases</a></li>
+              <li><a href="#safety-access">Who can see what</a></li>
+            </ol>
+          </li>
+          <li><a class="notes__area" href="review.html">Review and escalation</a></li>
+          <li><a class="notes__area" href="channels.html">Channels</a></li>
+          <li><a class="notes__area" href="flywheel.html">Data flywheel</a></li>
+          <li><a class="notes__area" href="evals.html">Evals</a></li>
+          <li><a class="notes__area" href="operations.html">Operations</a></li>
+        </ol>
+        <a class="notes__out" href="issues.html">Issues and fixes →</a>
+      </nav>
+      </details>
+    </aside>
+
+    <main id="main" class="notes__main">
+      <header class="notes__head">
+        <p class="notes__kicker">Engineering notes · Area 4</p>
+        <h1>Safety</h1>
+        <p class="section__lede">Safety covers what may reach a model, what a draft may claim, and who may see what. The rules weren't invented for the code: the corpus holds the company's own policies on AI-assisted drafting and on data privacy, and the guards implement them. Every check that needs no model runs on every draft. The LLM-judged rails are built but switched off by default, and this page says why.</p>
+      </header>
+
+<figure class="diagram">
+<div class="diagram__scroll">
+<svg viewBox="0 0 760 262" role="img" aria-label="Where the input and output guards sit around the drafting graph">
+<defs><marker id="ah-safety" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="dg-head" d="M0,0 L10,5 L0,10 z"/></marker></defs>
+<rect class="dg-box" x="10" y="97" width="85" height="56" rx="10"/>
+<text class="dg-t" x="52.5" y="121.0" text-anchor="middle">Complaint</text>
+<text class="dg-s" x="52.5" y="138.0" text-anchor="middle">or message</text>
+<rect class="dg-box" x="340" y="97" width="90" height="56" rx="10"/>
+<text class="dg-t" x="385.0" y="121.0" text-anchor="middle">Retrieve</text>
+<text class="dg-s" x="385.0" y="138.0" text-anchor="middle">and draft</text>
+<rect class="dg-accent" x="672" y="97" width="80" height="56" rx="10"/>
+<text class="dg-t" x="712.0" y="121.0" text-anchor="middle">Agent</text>
+<text class="dg-s" x="712.0" y="138.0" text-anchor="middle">reads, sends</text>
+<rect class="dg-box" x="118" y="14" width="200" height="222" rx="12"/>
+<text class="dg-t" x="136" y="40" text-anchor="start">Input guard</text>
+<text class="dg-m" x="136" y="66" text-anchor="start">Length limits</text>
+<text class="dg-m" x="136" y="90" text-anchor="start">Personal data masked</text>
+<text class="dg-m" x="136" y="114" text-anchor="start">Credentials masked</text>
+<rect class="dg-box dg-dash" x="130" y="160" width="176" height="64" rx="10"/>
+<text class="dg-t" x="218" y="186" text-anchor="middle">Injection rail</text>
+<text class="dg-s" x="218" y="205" text-anchor="middle">LLM-judged, off by default</text>
+<rect class="dg-box" x="452" y="14" width="200" height="222" rx="12"/>
+<text class="dg-t" x="470" y="40" text-anchor="start">Output guard</text>
+<text class="dg-m" x="470" y="66" text-anchor="start">Citations are real</text>
+<text class="dg-m" x="470" y="90" text-anchor="start">Figures are in sources</text>
+<text class="dg-m" x="470" y="114" text-anchor="start">Policy backs a remedy</text>
+<text class="dg-m" x="470" y="138" text-anchor="start">No personal data</text>
+<rect class="dg-box dg-dash" x="464" y="160" width="176" height="64" rx="10"/>
+<text class="dg-t" x="552" y="186" text-anchor="middle">Fact + audience rails</text>
+<text class="dg-s" x="552" y="205" text-anchor="middle">LLM-judged, off by default</text>
+<path class="dg-line" d="M95,125 L116,125" marker-end="url(#ah-safety)"/>
+<path class="dg-line" d="M318,125 L338,125" marker-end="url(#ah-safety)"/>
+<path class="dg-line" d="M430,125 L450,125" marker-end="url(#ah-safety)"/>
+<path class="dg-line" d="M652,125 L670,125" marker-end="url(#ah-safety)"/>
+<path class="dg-line" d="M500,236 L500,252 L385,252 L385,155" marker-end="url(#ah-safety)"/>
+<text class="dg-s" x="393" y="205" text-anchor="start">one retry</text>
+</svg>
+</div>
+<figcaption>The solid checks need no model and always run. The dashed rails are LLM-judged: built, but switched off by default.</figcaption>
+</figure>
+
+        <article class="note" id="safety-policy">
+          <h2><a href="#safety-policy">Rules taken from the corpus</a></h2>
+          <p>The seed corpus includes two policies that govern the assistant itself. The AI drafting policy says the assistant drafts and a person sends, with no automatic sending of any kind; that every claim in a draft must trace to a retrieved clause or be removed, not softened; and that when the corpus doesn't answer, the assistant says so to the agent and stops. The data privacy policy lists what must never appear in ticket text: full card numbers and CVVs, government IDs such as Aadhaar and PAN, and credentials such as OTPs and UPI PINs.</p>
+          <p>The guards were built from those clauses, and the code names the clause each check implements, so every check has a reason a reviewer can look up.</p>
+<figure class="diagram">
+<div class="diagram__scroll">
+<svg viewBox="0 0 760 272" role="img" aria-label="Policy clauses mapped to the checks that enforce them">
+<defs><marker id="ah-policy" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="dg-head" d="M0,0 L10,5 L0,10 z"/></marker></defs>
+<text class="dg-l" x="10" y="16" text-anchor="start">WHAT THE CORPUS'S AI AND PRIVACY POLICIES SAY</text>
+<text class="dg-l" x="420" y="16" text-anchor="start">WHERE THE SYSTEM ENFORCES IT</text>
+<rect class="dg-box" x="10" y="28" width="330" height="30" rx="8"/>
+<text class="dg-m" x="24" y="48" text-anchor="start">A person reads and sends every message</text>
+<rect class="dg-accent" x="420" y="28" width="330" height="30" rx="8"/>
+<text class="dg-m" x="434" y="48" text-anchor="start">No auto-send: an agent presses Send</text>
+<path class="dg-line" d="M340,43 L418,43" marker-end="url(#ah-policy)"/>
+<rect class="dg-box" x="10" y="68" width="330" height="30" rx="8"/>
+<text class="dg-m" x="24" y="88" text-anchor="start">Every claim grounded, or removed</text>
+<rect class="dg-accent" x="420" y="68" width="330" height="30" rx="8"/>
+<text class="dg-m" x="434" y="88" text-anchor="start">Output guard: citations, figures, policy</text>
+<path class="dg-line" d="M340,83 L418,83" marker-end="url(#ah-policy)"/>
+<rect class="dg-box" x="10" y="108" width="330" height="30" rx="8"/>
+<text class="dg-m" x="24" y="128" text-anchor="start">If the corpus is silent, say so and stop</text>
+<rect class="dg-accent" x="420" y="108" width="330" height="30" rx="8"/>
+<text class="dg-m" x="434" y="128" text-anchor="start">Relevance gate: no match, no draft</text>
+<path class="dg-line" d="M340,123 L418,123" marker-end="url(#ah-policy)"/>
+<rect class="dg-box" x="10" y="148" width="330" height="30" rx="8"/>
+<text class="dg-m" x="24" y="168" text-anchor="start">No card numbers, IDs or credentials</text>
+<rect class="dg-accent" x="420" y="148" width="330" height="30" rx="8"/>
+<text class="dg-m" x="434" y="168" text-anchor="start">Input guard masks them before any model</text>
+<path class="dg-line" d="M340,163 L418,163" marker-end="url(#ah-policy)"/>
+<rect class="dg-box" x="10" y="188" width="330" height="30" rx="8"/>
+<text class="dg-m" x="24" y="208" text-anchor="start">Corpus text redacted on the way in</text>
+<rect class="dg-accent" x="420" y="188" width="330" height="30" rx="8"/>
+<text class="dg-m" x="434" y="208" text-anchor="start">Past cases scrubbed before indexing</text>
+<path class="dg-line" d="M340,203 L418,203" marker-end="url(#ah-policy)"/>
+<rect class="dg-box" x="10" y="228" width="330" height="30" rx="8"/>
+<text class="dg-m" x="24" y="248" text-anchor="start">Model and prompt version on record</text>
+<rect class="dg-accent" x="420" y="228" width="330" height="30" rx="8"/>
+<text class="dg-m" x="434" y="248" text-anchor="start">Saved with every draft and classification</text>
+<path class="dg-line" d="M340,243 L418,243" marker-end="url(#ah-policy)"/>
+</svg>
+</div>
+<figcaption>Each guard implements a clause of the company's own policies, which sit in the corpus beside the rest.</figcaption>
+</figure>
+        </article>
+
+        <article class="note" id="safety-masking">
+          <h2><a href="#safety-masking">Masking before any model sees the text</a></h2>
+          <p>The input guard runs first, on every chat message and every ticket. It checks the length, 1 to 8,300 characters, which fits a ticket's 200-character subject and 8,000-character body joined together. Then Microsoft Presidio, through Guardrails AI, masks card numbers, Aadhaar and PAN numbers, email addresses and phone numbers. Presidio ships its Aadhaar and PAN recognizers switched off, so they are switched on here. Presidio has no recognizer for credentials, so a pattern masks an OTP, UPI PIN or CVV together with its digits.</p>
+          <p>The masked text replaces the original in the run's state, so every later step sees only the masked version: the analysis, the searches, the drafter, the guards, and the chat transcript that gets stored. Presidio runs locally with a spaCy model, loaded once per process. Guardrails AI sends usage telemetry by default; that is switched off, so the guard itself sends nothing off the machine.</p>
+<figure class="diagram">
+<div class="diagram__scroll">
+<svg viewBox="0 0 760 186" role="img" aria-label="A complaint before and after the input guard masks it">
+<defs><marker id="ah-mask" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="dg-head" d="M0,0 L10,5 L0,10 z"/></marker></defs>
+<rect class="dg-box" x="10" y="16" width="300" height="154" rx="12"/>
+<text class="dg-l" x="28" y="42" text-anchor="start">THE CUSTOMER WRITES</text>
+<text class="dg-m" x="28" y="70" text-anchor="start">My card 4111 1111 1111 1111 was charged</text>
+<text class="dg-m" x="28" y="90" text-anchor="start">twice for order 40213. The OTP was</text>
+<text class="dg-m" x="28" y="110" text-anchor="start">482913. Please write to</text>
+<text class="dg-m" x="28" y="130" text-anchor="start">priya.n@example.com or call</text>
+<text class="dg-m" x="28" y="150" text-anchor="start">+91 98765 43210.</text>
+<rect class="dg-box" x="330" y="65" width="100" height="56" rx="10"/>
+<text class="dg-t" x="380.0" y="89.0" text-anchor="middle">Input guard</text>
+<text class="dg-s" x="380.0" y="106.0" text-anchor="middle">local, no model</text>
+<rect class="dg-accent" x="450" y="16" width="300" height="154" rx="12"/>
+<text class="dg-l" x="468" y="42" text-anchor="start">EVERY LATER STEP SEES</text>
+<text class="dg-m" x="468" y="70" text-anchor="start">My card &lt;CREDIT_CARD&gt; was charged twice</text>
+<text class="dg-m" x="468" y="90" text-anchor="start">for order 40213. The &lt;CREDENTIAL&gt;.</text>
+<text class="dg-m" x="468" y="110" text-anchor="start">Please write to &lt;EMAIL_ADDRESS&gt; or call</text>
+<text class="dg-m" x="468" y="130" text-anchor="start">&lt;PHONE_NUMBER&gt;.</text>
+<path class="dg-line" d="M310,93 L328,93" marker-end="url(#ah-mask)"/>
+<path class="dg-line" d="M430,93 L448,93" marker-end="url(#ah-mask)"/>
+</svg>
+</div>
+<figcaption>The input guard's actual output on this sample, run locally. The order number is left alone; the credential pattern takes the word OTP along with its digits.</figcaption>
+</figure>
+        </article>
+
+        <article class="note" id="safety-grounding">
+          <h2><a href="#safety-grounding">Grounding checks that need no model</a></h2>
+          <p>Every draft passes the output guard before anyone sees it. Its checks need no model, so they cost nothing and always run:</p>
+          <ul>
+            <li><strong>Citations are real.</strong> The draft cites at least one source, and every [n] is a number it was given.</li>
+            <li><strong>Figures come from the sources.</strong> Every amount, percentage and duration in the draft must appear among the numbers in the sources it was offered. This catches the failure the AI policy warns about by name: a confident 60-day window where the corpus says 30.</li>
+            <li><strong>A remedy needs policy behind it.</strong> A draft that cites past cases must also cite a policy or a department's answer, because a precedent alone authorises nothing. Answers to an agent's lookup skip this check, since a lookup may rightly cite only cases.</li>
+            <li><strong>No personal data.</strong> Presidio runs over the draft and reports what it finds.</li>
+          </ul>
+          <p>Each failure message is written as an instruction, because it is exactly what the writer receives on its one retry. On a ticket, the figure check also reads the complaint, so a reply may repeat a figure the customer gave, such as "dead after 3 months".</p>
+          <p>On the baseline ticket eval, all 30 drafts passed the guard first time: none cited nothing, and none cited a number it wasn't given.</p>
+<figure class="diagram">
+<div class="diagram__scroll">
+<svg viewBox="0 0 760 308" role="img" aria-label="Two drafts and the reasons the output guard returns for them">
+<defs><marker id="ah-ground" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="dg-head" d="M0,0 L10,5 L0,10 z"/></marker></defs>
+<rect class="dg-box" x="10" y="10" width="320" height="124" rx="12"/>
+<text class="dg-l" x="28" y="36" text-anchor="start">DRAFT 1</text>
+<text class="dg-m" x="28" y="60" text-anchor="start">The duplicate charge of ₹1,499 is refunded</text>
+<text class="dg-m" x="28" y="78" text-anchor="start">within 5 business days [1]. Returns are</text>
+<text class="dg-m" x="28" y="96" text-anchor="start">accepted within 60 days of delivery [2]. A</text>
+<text class="dg-m" x="28" y="114" text-anchor="start">similar case was refunded the same way [3].</text>
+<rect class="dg-store" x="370" y="10" width="380" height="124" rx="12"/>
+<text class="dg-l" x="388" y="36" text-anchor="start">1 CHECK FAILS</text>
+<text class="dg-s" x="388" y="58" text-anchor="start">The draft states the figures [&#x27;60&#x27;], which appear in</text>
+<text class="dg-s" x="388" y="75" text-anchor="start">no source. Remove every amount, period or percentage</text>
+<text class="dg-s" x="388" y="92" text-anchor="start">the sources do not give.</text>
+<path class="dg-line" d="M330,72.0 L368,72.0" marker-end="url(#ah-ground)"/>
+<rect class="dg-box" x="10" y="148" width="320" height="150" rx="12"/>
+<text class="dg-l" x="28" y="174" text-anchor="start">DRAFT 2</text>
+<text class="dg-m" x="28" y="198" text-anchor="start">A similar case was refunded the same way [3],</text>
+<text class="dg-m" x="28" y="216" text-anchor="start">and the customer can return it later [7].</text>
+<rect class="dg-store" x="370" y="148" width="380" height="150" rx="12"/>
+<text class="dg-l" x="388" y="174" text-anchor="start">2 CHECKS FAIL</text>
+<text class="dg-s" x="388" y="196" text-anchor="start">The draft cites [7], which are not among the numbered</text>
+<text class="dg-s" x="388" y="213" text-anchor="start">sources. Cite only the numbers you were given.</text>
+<text class="dg-s" x="388" y="230" text-anchor="start"></text>
+<text class="dg-s" x="388" y="247" text-anchor="start">The draft rests only on past cases. Cite the policy</text>
+<text class="dg-s" x="388" y="264" text-anchor="start">extract that authorises the remedy, or say that</text>
+<text class="dg-s" x="388" y="281" text-anchor="start">policy does not cover it.</text>
+<path class="dg-line" d="M330,223.0 L368,223.0" marker-end="url(#ah-ground)"/>
+</svg>
+</div>
+<figcaption>The output guard's actual reasons for two illustrative drafts. Offered: policy extracts [1] and [2], and a past case [3]; between them the extracts give ₹1,499, 5 business days and 30 days.</figcaption>
+</figure>
+        </article>
+
+        <article class="note" id="safety-rails">
+          <h2><a href="#safety-rails">LLM-judged rails, built and switched off</a></h2>
+          <p>Two kinds of mistake get past checks that only read numbers and citation markers: a remedy invented in words, and a draft written for the wrong reader. For those there are LLM-judged rails, built with NeMo Guardrails and used only as checks, because the graph does its own generation. On the way in, a rail on the cheaper model flags text aimed at the assistant rather than a complaint, and abuse with no complaint in it. On the way out, a judge model fact-checks the draft against the extracts and checks its audience: a chat answer must be written to the agent, with no greeting or sign-off, and a customer reply must never mention past cases, other customers or internal scores, or blame the customer.</p>
+          <p>NeMo's fact check answers only yes or no, which gives a retry nothing to fix. So after a block, a claim finder on the cheaper model names up to 5 unsupported claims: enough to act on, without turning the feedback into a second draft. If it finds none, or fails, the draft stays blocked with the general reason. On a ticket the fact check doesn't see the complaint, so a remedy the customer demands never counts as evidence for it. The rails run only after the deterministic checks pass, and only on masked text.</p>
+          <p>When the judge was picked, a test on the 30 goldens found that the smallest model caught 2 of 5 invented remedies and the next size up caught all 5, with 5 of the 30 drafts ending up caveated. The model the setting points to now hasn't been measured yet. The rails are off by default. Faithfulness measured about 0.99 on the generation eval and 0.98 on the ticket graph, so a judge call on every request would cost more than the failures it would catch.</p>
+          <p>That leaves a known gap. With the rails off, a passing draft has real citations, figures found in the sources, policy behind any remedy and no personal data. A remedy that is wrong in words, with no figure in it, reaches the reviewer unflagged; see <a href="issues.html#issue-remedy">drafts offered remedies where policy hands off</a>.</p>
+<figure class="diagram">
+<div class="diagram__scroll">
+<svg viewBox="0 0 760 200" role="img" aria-label="The fact check and audience check, then the claim finder">
+<defs><marker id="ah-rails" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="dg-head" d="M0,0 L10,5 L0,10 z"/></marker></defs>
+<rect class="dg-box" x="10" y="72" width="120" height="56" rx="10"/>
+<text class="dg-t" x="70.0" y="96.0" text-anchor="middle">Draft</text>
+<text class="dg-s" x="70.0" y="113.0" text-anchor="middle">passed the checks</text>
+<rect class="dg-box dg-dash" x="165" y="20" width="170" height="56" rx="10"/>
+<text class="dg-t" x="250.0" y="44.0" text-anchor="middle">Fact check</text>
+<text class="dg-s" x="250.0" y="61.0" text-anchor="middle">judge: is it supported?</text>
+<rect class="dg-box dg-dash" x="165" y="124" width="170" height="56" rx="10"/>
+<text class="dg-t" x="250.0" y="148.0" text-anchor="middle">Audience check</text>
+<text class="dg-s" x="250.0" y="165.0" text-anchor="middle">judge: right reader?</text>
+<rect class="dg-box dg-dash" x="375" y="20" width="170" height="56" rx="10"/>
+<text class="dg-t" x="460.0" y="44.0" text-anchor="middle">Claim finder</text>
+<text class="dg-s" x="460.0" y="61.0" text-anchor="middle">cheaper model, up to 5</text>
+<rect class="dg-accent" x="580" y="72" width="170" height="56" rx="10"/>
+<text class="dg-t" x="665.0" y="96.0" text-anchor="middle">Retry feedback</text>
+<text class="dg-s" x="665.0" y="113.0" text-anchor="middle">names what to fix</text>
+<path class="dg-line" d="M130,100 C148,100 148,48 163,48" marker-end="url(#ah-rails)"/>
+<path class="dg-line" d="M130,100 C148,100 148,152 163,152" marker-end="url(#ah-rails)"/>
+<path class="dg-line" d="M335,48 L373,48" marker-end="url(#ah-rails)"/>
+<text class="dg-s" x="354" y="40" text-anchor="middle">no</text>
+<path class="dg-line" d="M545,48 C562,48 562,100 578,100" marker-end="url(#ah-rails)"/>
+<path class="dg-line" d="M335,152 C458,152 520,152 562,152 C572,152 572,112 578,108" marker-end="url(#ah-rails)"/>
+<text class="dg-s" x="456" y="145" text-anchor="middle">no: fixed wording</text>
+</svg>
+</div>
+<figcaption>Both judged rails run on the judge model, and only after the deterministic checks pass. Built, but off by default.</figcaption>
+</figure>
+        </article>
+
+        <article class="note" id="safety-fail-closed">
+          <h2><a href="#safety-fail-closed">When a check can't run</a></h2>
+          <p>Every guard fails closed. If the input guard can't run, the message is blocked and the agent gets the fixed note to handle it by hand. If the output guard can't run, the draft is treated as failing its checks, so it is retried, then caveated in chat or held for review on a ticket. Nothing passes because a check was down.</p>
+          <p>Two settings act as switches: one turns the whole guard layer off, and one turns the LLM-judged rails on. Every guard run is counted in the metrics as passed, blocked or errored, so a guard that starts erroring shows up as errors rather than hiding among the blocks. The one deliberate exception to failing closed is the screen on inbound email, which fails open so that a real complaint is never dropped.</p>
+<figure class="diagram">
+<div class="diagram__scroll">
+<svg viewBox="0 0 760 212" role="img" aria-label="What each guard does when it passes, fails, or cannot run">
+<defs><marker id="ah-fail" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="dg-head" d="M0,0 L10,5 L0,10 z"/></marker></defs>
+<text class="dg-l" x="255" y="22" text-anchor="middle">PASSES</text>
+<text class="dg-l" x="451" y="22" text-anchor="middle">FAILS</text>
+<text class="dg-l" x="647" y="22" text-anchor="middle">CAN'T RUN</text>
+<text class="dg-t" x="10" y="64" text-anchor="start">Input guard</text>
+<rect class="dg-box" x="160" y="34" width="190" height="50" rx="8"/>
+<text class="dg-m" x="255" y="55" text-anchor="middle">Masked text</text>
+<text class="dg-m" x="255" y="71" text-anchor="middle">goes on</text>
+<rect class="dg-store" x="356" y="34" width="190" height="50" rx="8"/>
+<text class="dg-m" x="451" y="55" text-anchor="middle">Blocked: the agent</text>
+<text class="dg-m" x="451" y="71" text-anchor="middle">handles it by hand</text>
+<rect class="dg-store" x="552" y="34" width="190" height="50" rx="8"/>
+<text class="dg-m" x="647" y="55" text-anchor="middle">Blocked, the same</text>
+<text class="dg-m" x="647" y="71" text-anchor="middle">as a failure</text>
+<text class="dg-t" x="10" y="122" text-anchor="start">Output guard</text>
+<rect class="dg-box" x="160" y="92" width="190" height="50" rx="8"/>
+<text class="dg-m" x="255" y="113" text-anchor="middle">The draft</text>
+<text class="dg-m" x="255" y="129" text-anchor="middle">goes on</text>
+<rect class="dg-store" x="356" y="92" width="190" height="50" rx="8"/>
+<text class="dg-m" x="451" y="113" text-anchor="middle">One retry, then a</text>
+<text class="dg-m" x="451" y="129" text-anchor="middle">caveat or review</text>
+<rect class="dg-store" x="552" y="92" width="190" height="50" rx="8"/>
+<text class="dg-m" x="647" y="113" text-anchor="middle">Treated as a</text>
+<text class="dg-m" x="647" y="129" text-anchor="middle">failed check</text>
+<text class="dg-t" x="10" y="180" text-anchor="start">Fact-check rail</text>
+<rect class="dg-box" x="160" y="150" width="190" height="50" rx="8"/>
+<text class="dg-m" x="255" y="171" text-anchor="middle">The draft</text>
+<text class="dg-m" x="255" y="187" text-anchor="middle">goes on</text>
+<rect class="dg-store" x="356" y="150" width="190" height="50" rx="8"/>
+<text class="dg-m" x="451" y="171" text-anchor="middle">Claims named for</text>
+<text class="dg-m" x="451" y="187" text-anchor="middle">the retry</text>
+<rect class="dg-store" x="552" y="150" width="190" height="50" rx="8"/>
+<text class="dg-m" x="647" y="171" text-anchor="middle">Treated as a</text>
+<text class="dg-m" x="647" y="187" text-anchor="middle">failed check</text>
+</svg>
+</div>
+<figcaption>A check that can't run counts as a failure, so nothing passes unchecked.</figcaption>
+</figure>
+        </article>
+
+        <article class="note" id="safety-cases">
+          <h2><a href="#safety-cases">Scrubbing past cases before they are stored</a></h2>
+          <p>Past cases come from resolved tickets, and a past case is text that every future draft may quote, so it is scrubbed before it is stored. First, the ticket's own order and invoice numbers, which the classifier extracted, are replaced with placeholders. Then Presidio runs with names added to the usual list, followed by the credential pattern. The resolution note a model writes from the reply is checked for figures its sources don't contain; if it fails, the scrubbed reply is stored instead.</p>
+          <p>The scrubber runs even when the guard layer is switched off, and it raises an error rather than return text it could not scrub, so nothing unscrubbed is ever indexed. That is what the AI policy means by redaction at admission: whatever retrieval returns has already been cleaned.</p>
+<figure class="diagram">
+<div class="diagram__scroll">
+<svg viewBox="0 0 760 176" role="img" aria-label="How a resolved ticket is scrubbed before it becomes a past case">
+<defs><marker id="ah-scrub" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="dg-head" d="M0,0 L10,5 L0,10 z"/></marker></defs>
+<rect class="dg-box" x="10" y="20" width="130" height="56" rx="10"/>
+<text class="dg-t" x="75.0" y="44.0" text-anchor="middle">Resolved ticket</text>
+<text class="dg-s" x="75.0" y="61.0" text-anchor="middle">complaint + reply</text>
+<rect class="dg-box" x="167" y="20" width="130" height="56" rx="10"/>
+<text class="dg-t" x="232.0" y="44.0" text-anchor="middle">Own IDs masked</text>
+<text class="dg-s" x="232.0" y="61.0" text-anchor="middle">order, invoice</text>
+<rect class="dg-box" x="325" y="20" width="130" height="56" rx="10"/>
+<text class="dg-t" x="390.0" y="44.0" text-anchor="middle">Presidio</text>
+<text class="dg-s" x="390.0" y="61.0" text-anchor="middle">names, credentials</text>
+<rect class="dg-box" x="482" y="20" width="130" height="56" rx="10"/>
+<text class="dg-t" x="547.0" y="44.0" text-anchor="middle">Resolution note</text>
+<text class="dg-s" x="547.0" y="61.0" text-anchor="middle">written, then checked</text>
+<rect class="dg-accent" x="640" y="20" width="110" height="56" rx="10"/>
+<text class="dg-t" x="695.0" y="44.0" text-anchor="middle">Case corpus</text>
+<text class="dg-s" x="695.0" y="61.0" text-anchor="middle">indexed</text>
+<rect class="dg-box dg-dash" x="482" y="116" width="130" height="46" rx="10"/>
+<text class="dg-t" x="547.0" y="135.0" text-anchor="middle">Fallback</text>
+<text class="dg-s" x="547.0" y="152.0" text-anchor="middle">the scrubbed reply</text>
+<path class="dg-line" d="M140,48 L165,48" marker-end="url(#ah-scrub)"/>
+<path class="dg-line" d="M297,48 L323,48" marker-end="url(#ah-scrub)"/>
+<path class="dg-line" d="M455,48 L480,48" marker-end="url(#ah-scrub)"/>
+<path class="dg-line" d="M612,48 L638,48" marker-end="url(#ah-scrub)"/>
+<path class="dg-line" d="M547,76 L547,114" marker-end="url(#ah-scrub)"/>
+<text class="dg-s" x="555" y="100" text-anchor="start">a figure in no source</text>
+<path class="dg-line" d="M612,139 L695,139 L695,78" marker-end="url(#ah-scrub)"/>
+</svg>
+</div>
+<figcaption>The scrubber runs even with the guard layer switched off, and fails rather than store text it could not scrub.</figcaption>
+</figure>
+        </article>
+
+        <article class="note" id="safety-access">
+          <h2><a href="#safety-access">Who can see what</a></h2>
+          <p>Agents sign in with Supabase Auth, by email and password or with Google. Every agent route verifies the token against the project's public signing keys, requires an expiry and a subject, and then loads the agent's profile. A missing or bad token is a 401, an account without an active profile is a 403, and admin routes refuse everyone but admins. If the signing keys can't be fetched, the answer is a 503, never a pass. The token itself is never logged.</p>
+          <p>Accounts are created by an admin. Sign-up stays off in Supabase, because every new user gets an agent profile automatically: with sign-up open, any Google account could make itself an agent. Chat conversations are keyed by agent and session together, so one agent can't open another's.</p>
+          <p>Three routes are open by design: the public complaint form, the health checks and the metrics. The inbound email webhook needs a shared secret, compared in constant time, and refuses everything when no secret is configured.</p>
+<figure class="diagram">
+<div class="diagram__scroll">
+<svg viewBox="0 0 760 176" role="img" aria-label="The checks every agent and admin request passes">
+<defs><marker id="ah-access" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="dg-head" d="M0,0 L10,5 L0,10 z"/></marker></defs>
+<rect class="dg-box" x="10" y="30" width="90" height="56" rx="10"/>
+<text class="dg-t" x="55.0" y="54.0" text-anchor="middle">Request</text>
+<text class="dg-s" x="55.0" y="71.0" text-anchor="middle">from the UI</text>
+<rect class="dg-accent" x="680" y="30" width="70" height="56" rx="10"/>
+<text class="dg-t" x="715.0" y="62.5" text-anchor="middle">Allowed</text>
+<rect class="dg-box" x="120" y="30" width="120" height="56" rx="10"/>
+<text class="dg-t" x="180.0" y="54.0" text-anchor="middle">Token sent?</text>
+<text class="dg-s" x="180.0" y="71.0" text-anchor="middle">bearer header</text>
+<rect class="dg-box dg-dash" x="125" y="120" width="110" height="44" rx="10"/>
+<text class="dg-t" x="180.0" y="138.0" text-anchor="middle">401</text>
+<text class="dg-s" x="180.0" y="155.0" text-anchor="middle">sign in</text>
+<path class="dg-line" d="M180,86 L180,118" marker-end="url(#ah-access)"/>
+<rect class="dg-box" x="260" y="30" width="120" height="56" rx="10"/>
+<text class="dg-t" x="320.0" y="54.0" text-anchor="middle">Valid token?</text>
+<text class="dg-s" x="320.0" y="71.0" text-anchor="middle">signature, expiry</text>
+<rect class="dg-box dg-dash" x="265" y="120" width="110" height="44" rx="10"/>
+<text class="dg-t" x="320.0" y="138.0" text-anchor="middle">401 or 503</text>
+<text class="dg-s" x="320.0" y="155.0" text-anchor="middle">bad, or keys down</text>
+<path class="dg-line" d="M320,86 L320,118" marker-end="url(#ah-access)"/>
+<rect class="dg-box" x="400" y="30" width="120" height="56" rx="10"/>
+<text class="dg-t" x="460.0" y="54.0" text-anchor="middle">Active profile?</text>
+<text class="dg-s" x="460.0" y="71.0" text-anchor="middle">agent or admin</text>
+<rect class="dg-box dg-dash" x="405" y="120" width="110" height="44" rx="10"/>
+<text class="dg-t" x="460.0" y="138.0" text-anchor="middle">403</text>
+<text class="dg-s" x="460.0" y="155.0" text-anchor="middle">not set up</text>
+<path class="dg-line" d="M460,86 L460,118" marker-end="url(#ah-access)"/>
+<rect class="dg-box" x="540" y="30" width="120" height="56" rx="10"/>
+<text class="dg-t" x="600.0" y="54.0" text-anchor="middle">Admin route?</text>
+<text class="dg-s" x="600.0" y="71.0" text-anchor="middle">admins only</text>
+<rect class="dg-box dg-dash" x="545" y="120" width="110" height="44" rx="10"/>
+<text class="dg-t" x="600.0" y="138.0" text-anchor="middle">403</text>
+<text class="dg-s" x="600.0" y="155.0" text-anchor="middle">not an admin</text>
+<path class="dg-line" d="M600,86 L600,118" marker-end="url(#ah-access)"/>
+<path class="dg-line" d="M100,58 L118,58" marker-end="url(#ah-access)"/>
+<path class="dg-line" d="M240,58 L258,58" marker-end="url(#ah-access)"/>
+<path class="dg-line" d="M380,58 L398,58" marker-end="url(#ah-access)"/>
+<path class="dg-line" d="M520,58 L538,58" marker-end="url(#ah-access)"/>
+<path class="dg-line" d="M660,58 L678,58" marker-end="url(#ah-access)"/>
+</svg>
+</div>
+<figcaption>Every agent and admin route runs these checks. The public complaint form, health checks and metrics are open; inbound email needs a shared secret.</figcaption>
+</figure>
+        </article>
+
+      <nav class="area__pager" aria-label="Pages">
+        <a href="orchestration.html">← Orchestration</a>
+        <a href="review.html">Next: Review and escalation →</a>
+      </nav>
+    </main>
+  </div>
+
+  <footer class="footer">
+    <p>Resolvr · built by Abhimanyu Dasarwar</p>
+  </footer>
+
+  <script type="module" src="engineering.js"></script>
+</body>
+</html>

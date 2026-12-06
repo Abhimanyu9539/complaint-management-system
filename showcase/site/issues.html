@@ -1,0 +1,560 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Issues and fixes — Resolvr</title>
+  <meta name="description" content="Problems hit while building Resolvr and how each was fixed: the problem, its cause, the fix and the result.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,500;9..144,600&family=Inter:wght@400;500;600&display=swap">
+  <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+
+  <header class="topbar">
+    <nav class="topbar__inner" aria-label="Site">
+      <a class="brand" href="index.html">Resolvr</a>
+      <ul class="topbar__links">
+        <li><a href="index.html">Project page</a></li>
+        <li><a href="engineering.html">Engineering notes</a></li>
+        <li><a href="issues.html" aria-current="page">Issues and fixes</a></li>
+        <li><a href="https://github.com/Abhimanyu9539/complaint-management-system">GitHub</a></li>
+      </ul>
+    </nav>
+  </header>
+
+  <div class="notes">
+    <aside class="notes__side">
+      <details class="notes__toc" open>
+      <summary class="notes__navtitle">Issues</summary>
+      <nav class="notes__nav" aria-label="Issues">
+        <ol class="notes__entries notes__entries--flat">
+          <li><a href="#issue-ticket-race">Two requests could move one ticket</a></li>
+          <li><a href="#issue-subject">A line break in a subject</a></li>
+          <li><a href="#issue-metrics">Metrics from one worker at a time</a></li>
+          <li><a href="#issue-automated-mail">Automated mail opened tickets</a></li>
+          <li><a href="#issue-mint-on-send">Cases added at send time</a></li>
+          <li><a href="#issue-follow-ups">Follow-ups searched as fragments</a></li>
+          <li><a href="#issue-unrelated-cases">Unrelated cases in every draft</a></li>
+          <li><a href="#issue-remedy">Remedies where policy hands off</a></li>
+          <li><a href="#issue-event-loop">"Event loop is closed"</a></li>
+          <li><a href="#issue-precision">A precision score that fell as recall rose</a></li>
+          <li><a href="#issue-case-notes">Customer letters as case notes</a></li>
+          <li><a href="#issue-skipped">Tuning changes re-ran as "skipped"</a></li>
+        </ol>
+        <a class="notes__out" href="engineering.html">← Engineering notes</a>
+      </nav>
+      </details>
+    </aside>
+
+    <main id="main" class="notes__main">
+      <header class="notes__head">
+        <p class="notes__kicker">Resolvr · Issues and fixes</p>
+        <h1>What went wrong, and the fix</h1>
+        <p class="section__lede">Problems I hit while building Resolvr. A few showed up as errors.
+          More showed up as nothing at all: a run that reported success, a score that looked fine, a check
+          that passed. Each entry gives the problem, its cause, the fix and the result, with numbers where
+          they were measured.</p>
+      </header>
+
+      <article class="note issue" id="issue-ticket-race">
+        <p class="issue__meta">Tickets</p>
+        <h2><a href="#issue-ticket-race">Two requests could move the same ticket</a></h2>
+        <dl class="note__parts">
+          <div>
+            <dt>Problem</dt>
+            <dd>A ticket's status was read, checked against the allowed moves, and then written. Two requests
+              on the same ticket at the same moment could both pass the check and both write, so a ticket
+              could be moved twice from the same state.</dd>
+          </div>
+          <div>
+            <dt>Cause</dt>
+            <dd>The check and the write were separate steps, and nothing tied the write to the status that had
+              been checked.</dd>
+          </div>
+          <div>
+            <dt>Fix</dt>
+            <dd>The write now applies only while the ticket is still at the status that was read. If another
+              request moved it first, nothing is written and the API answers 409 with "Someone else changed
+              this ticket at the same time. Reload it and try again." The ticket pipeline reads the same
+              answer as "someone else has this ticket" and skips it instead of failing.
+<figure class="diagram">
+<div class="diagram__scroll">
+<svg viewBox="0 0 760 195" role="img" aria-label="Two requests racing on one ticket, before and after the fix">
+<defs><marker id="ah-race" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="dg-head" d="M0,0 L10,5 L0,10 z"/></marker></defs>
+<text class="dg-l" x="10" y="18">BEFORE</text>
+<rect class="dg-box" x="10" y="32" width="170" height="48" rx="10"/>
+<text class="dg-t" x="95.0" y="52.0" text-anchor="middle">A reads</text>
+<text class="dg-s" x="95.0" y="69.0" text-anchor="middle">status: drafted</text>
+<rect class="dg-box" x="195" y="32" width="170" height="48" rx="10"/>
+<text class="dg-t" x="280.0" y="52.0" text-anchor="middle">B reads</text>
+<text class="dg-s" x="280.0" y="69.0" text-anchor="middle">status: drafted</text>
+<path class="dg-line" d="M95,80 L95,102" marker-end="url(#ah-race)"/>
+<path class="dg-line" d="M280,80 L280,102" marker-end="url(#ah-race)"/>
+<rect class="dg-accent" x="10" y="104" width="170" height="48" rx="10"/>
+<text class="dg-t" x="95.0" y="124.0" text-anchor="middle">A writes resolved</text>
+<text class="dg-s" x="95.0" y="141.0" text-anchor="middle">lands</text>
+<rect class="dg-box" x="195" y="104" width="170" height="48" rx="10"/>
+<text class="dg-t" x="280.0" y="124.0" text-anchor="middle">B writes processing</text>
+<text class="dg-s" x="280.0" y="141.0" text-anchor="middle">lands, overwrites A</text>
+<text class="dg-s" x="187" y="180" text-anchor="middle">Moved twice from the same state.</text>
+<path class="dg-line dg-dash" d="M382,10 L382,190"/>
+<text class="dg-l" x="395" y="18">AFTER</text>
+<rect class="dg-box" x="395" y="32" width="170" height="48" rx="10"/>
+<text class="dg-t" x="480.0" y="52.0" text-anchor="middle">A reads</text>
+<text class="dg-s" x="480.0" y="69.0" text-anchor="middle">status: drafted</text>
+<rect class="dg-box" x="580" y="32" width="170" height="48" rx="10"/>
+<text class="dg-t" x="665.0" y="52.0" text-anchor="middle">B reads</text>
+<text class="dg-s" x="665.0" y="69.0" text-anchor="middle">status: drafted</text>
+<path class="dg-line" d="M480,80 L480,102" marker-end="url(#ah-race)"/>
+<path class="dg-line" d="M665,80 L665,102" marker-end="url(#ah-race)"/>
+<rect class="dg-accent" x="395" y="104" width="170" height="48" rx="10"/>
+<text class="dg-t" x="480.0" y="124.0" text-anchor="middle">A writes resolved</text>
+<text class="dg-s" x="480.0" y="141.0" text-anchor="middle">if still drafted: lands</text>
+<rect class="dg-box dg-dash" x="580" y="104" width="170" height="48" rx="10"/>
+<text class="dg-t" x="665.0" y="124.0" text-anchor="middle">B writes processing</text>
+<text class="dg-s" x="665.0" y="141.0" text-anchor="middle">if still drafted: refused</text>
+<text class="dg-s" x="572" y="180" text-anchor="middle">B gets 409: reload and try again.</text>
+</svg>
+</div>
+<figcaption>Each write now repeats the check: it lands only while the ticket is still at the status that was read.</figcaption>
+</figure></dd>
+          </div>
+          <div class="note__result">
+            <dt>Result</dt>
+            <dd>Of two racing requests, exactly one moves the ticket, and the other gets a clear message.</dd>
+          </div>
+          <div>
+            <dt>Lesson</dt>
+            <dd>A check followed by a write is only safe if the write repeats the check.</dd>
+          </div>
+        </dl>
+      </article>
+
+      <article class="note issue" id="issue-subject">
+        <p class="issue__meta">Email</p>
+        <h2><a href="#issue-subject">A line break in a subject stopped the reply</a></h2>
+        <dl class="note__parts">
+          <div>
+            <dt>Problem</dt>
+            <dd>The customer form accepts a subject with a line break in it, and the reply email reuses the
+              ticket's subject. A reply to such a ticket could not be sent, and the failure wasn't counted with
+              the other failed sends.</dd>
+          </div>
+          <div>
+            <dt>Cause</dt>
+            <dd>An email header with a line break in it is refused, so building the message failed. That
+              happened before the step that records failed sends.</dd>
+          </div>
+          <div>
+            <dt>Fix</dt>
+            <dd>The subject is put on one line before the message is built. A message that can't be built now
+              counts as a failed send.</dd>
+          </div>
+          <div class="note__result">
+            <dt>Result</dt>
+            <dd>Any subject the form accepts can be replied to, and every send that fails shows up in the
+              count.</dd>
+          </div>
+          <div>
+            <dt>Lesson</dt>
+            <dd>Text a form accepts has to be cleaned for each place it ends up, and here one of those places
+              was an email header.</dd>
+          </div>
+        </dl>
+      </article>
+
+      <article class="note issue" id="issue-metrics">
+        <p class="issue__meta">Operations</p>
+        <h2><a href="#issue-metrics">Metrics from one worker at a time</a></h2>
+        <dl class="note__parts">
+          <div>
+            <dt>Problem</dt>
+            <dd>With the API running more than one worker process, each scrape of the metrics endpoint saw only
+              the counts of the worker that happened to answer it. The numbers undercounted and jumped
+              between scrapes.</dd>
+          </div>
+          <div>
+            <dt>Cause</dt>
+            <dd>Prometheus counters live in the memory of the process that records them, and each worker had its
+              own.</dd>
+          </div>
+          <div>
+            <dt>Fix</dt>
+            <dd>When a shared metrics directory is configured, the endpoint adds up the counts of every worker,
+              using the Prometheus client's multi-process mode.</dd>
+          </div>
+          <div class="note__result">
+            <dt>Result</dt>
+            <dd>The status funnel, graph latency and guard results describe the whole API, not one worker.</dd>
+          </div>
+          <div>
+            <dt>Lesson</dt>
+            <dd>Anything kept in a process's memory is only part of the picture once there is a second
+              process.</dd>
+          </div>
+        </dl>
+      </article>
+
+      <article class="note issue" id="issue-automated-mail">
+        <p class="issue__meta">Email intake</p>
+        <h2><a href="#issue-automated-mail">Automated mail opened tickets</a></h2>
+        <dl class="note__parts">
+          <div>
+            <dt>Problem</dt>
+            <dd>Every new email to the support inbox opened a ticket, including mail no customer wrote:
+              no-reply notifications, newsletters and other bulk mail. Each one was then classified and drafted,
+              spending model calls on nothing.</dd>
+          </div>
+          <div>
+            <dt>Cause</dt>
+            <dd>Intake treated "a new email arrived" as "a customer wrote in".</dd>
+          </div>
+          <div>
+            <dt>Fix</dt>
+            <dd>Two screens now run before a ticket opens. Rules skip no-reply senders and mail marked as bulk:
+              a bulk, list or junk precedence header, or any unsubscribe header. Then a model judges whether
+              the email is a customer writing to customer care. If the model screen itself fails, the ticket
+              opens anyway, because losing a real complaint is worse than one extra ticket.</dd>
+          </div>
+          <div class="note__result">
+            <dt>Result</dt>
+            <dd>Automated mail stops before it becomes a ticket, and the cheap rules decide most of it without a
+              model call.</dd>
+          </div>
+          <div>
+            <dt>Lesson</dt>
+            <dd>Put cheap rules before the model, and decide on purpose which way a screen fails.</dd>
+          </div>
+        </dl>
+      </article>
+
+      <article class="note issue" id="issue-mint-on-send">
+        <p class="issue__meta">Data flywheel</p>
+        <h2><a href="#issue-mint-on-send">Cases added at send time</a></h2>
+        <dl class="note__parts">
+          <div>
+            <dt>Problem</dt>
+            <dd>A resolved ticket was turned into a past case by a background task the moment its reply was
+              sent. Three things went wrong. The task was lost if the server restarted. Tickets the customer
+              soon reopened were already in the knowledge base. And similar tickets added near-copies of cases
+              that were already there.</dd>
+          </div>
+          <div>
+            <dt>Cause</dt>
+            <dd>Sending a reply is the wrong moment to decide that a resolution is worth keeping: the outcome
+              isn't settled yet, and a fire-and-forget task leaves nothing to retry.</dd>
+          </div>
+          <div>
+            <dt>Fix</dt>
+            <dd>Nothing is added at send time now. A daily Airflow job takes the previous day's resolved
+              tickets, by Indian time, and adds them one at a time, but only those still resolved when it runs.
+              Before adding one, it finds up to 3 past cases that score 0.70 or more against it and asks a model
+              whether one already covers the same complaint and resolution. If one does, the ticket is skipped.
+              The job can be re-run for any day.
+<figure class="diagram">
+<div class="diagram__scroll">
+<svg viewBox="0 0 760 120" role="img" aria-label="The daily job that adds resolved tickets as cases">
+<defs><marker id="ah-mint" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="dg-head" d="M0,0 L10,5 L0,10 z"/></marker></defs>
+<rect class="dg-box" x="10" y="40" width="150" height="56" rx="10"/>
+<text class="dg-t" x="85.0" y="64.0" text-anchor="middle">Daily Airflow job</text>
+<text class="dg-s" x="85.0" y="81.0" text-anchor="middle">yesterday, Indian time</text>
+<rect class="dg-box" x="185" y="40" width="120" height="56" rx="10"/>
+<text class="dg-t" x="245.0" y="64.0" text-anchor="middle">Still resolved?</text>
+<text class="dg-s" x="245.0" y="81.0" text-anchor="middle">if not, skip</text>
+<rect class="dg-box" x="330" y="40" width="140" height="56" rx="10"/>
+<text class="dg-t" x="400.0" y="64.0" text-anchor="middle">Similar cases</text>
+<text class="dg-s" x="400.0" y="81.0" text-anchor="middle">up to 3, score 0.70+</text>
+<rect class="dg-box" x="495" y="40" width="130" height="56" rx="10"/>
+<text class="dg-t" x="560.0" y="64.0" text-anchor="middle">Model judge</text>
+<text class="dg-s" x="560.0" y="81.0" text-anchor="middle">already covered?</text>
+<rect class="dg-accent" x="650" y="40" width="100" height="56" rx="10"/>
+<text class="dg-t" x="700.0" y="64.0" text-anchor="middle">Add case</text>
+<text class="dg-s" x="700.0" y="81.0" text-anchor="middle">or skip</text>
+<path class="dg-line" d="M160,68 L183,68" marker-end="url(#ah-mint)"/>
+<path class="dg-line" d="M305,68 L328,68" marker-end="url(#ah-mint)"/>
+<path class="dg-line" d="M470,68 L493,68" marker-end="url(#ah-mint)"/>
+<path class="dg-line" d="M625,68 L648,68" marker-end="url(#ah-mint)"/>
+</svg>
+</div>
+<figcaption>Tickets are added one at a time, and the job can be re-run for any day.</figcaption>
+</figure></dd>
+          </div>
+          <div class="note__result">
+            <dt>Result</dt>
+            <dd>The case corpus grows once a day, only from tickets that stayed resolved, without near-copies,
+              and a restart loses nothing.</dd>
+          </div>
+          <div>
+            <dt>Lesson</dt>
+            <dd>Work that changes the knowledge base belongs in a job that can be run again, not in a task
+              nobody can see.</dd>
+          </div>
+        </dl>
+      </article>
+
+      <article class="note issue" id="issue-follow-ups">
+        <p class="issue__meta">Chat</p>
+        <h2><a href="#issue-follow-ups">Follow-up questions searched as fragments</a></h2>
+        <dl class="note__parts">
+          <div>
+            <dt>Problem</dt>
+            <dd>Chat answered each message on its own. A follow-up such as "what if it's 13 months old?" was
+              searched exactly as written, so retrieval had nothing to go on.</dd>
+          </div>
+          <div>
+            <dt>Cause</dt>
+            <dd>The chat graph kept no conversation, so a question that only made sense after the previous one
+              reached search without it.</dd>
+          </div>
+          <div>
+            <dt>Fix</dt>
+            <dd>Chat now keeps a running summary plus the last 6 turns. The first version added a separate step
+              that rewrote a follow-up into a standalone question before search. Later the rewrite moved into
+              the query analysis call that already runs on every turn, and the separate step was removed.</dd>
+          </div>
+          <div class="note__result">
+            <dt>Result</dt>
+            <dd>Follow-ups are searched as complete questions, and the rewrite costs no extra model call.</dd>
+          </div>
+          <div>
+            <dt>Lesson</dt>
+            <dd>Before adding a model call, check whether a call that already runs can do the job.</dd>
+          </div>
+        </dl>
+      </article>
+
+      <article class="note issue" id="issue-unrelated-cases">
+        <p class="issue__meta">Retrieval</p>
+        <h2><a href="#issue-unrelated-cases">Unrelated past cases reached every draft</a></h2>
+        <dl class="note__parts">
+          <div>
+            <dt>Problem</dt>
+            <dd>Every draft received the top 4 past cases from hybrid search, with no rerank and no threshold.
+              Policies had a relevance gate; cases had none. So an unrelated case still reached the drafter as a
+              precedent. On the case eval this setup scored a precision of 0.66 to 0.79 and a recall of 0.60 to
+              0.64, over two runs on 30 goldens.</dd>
+          </div>
+          <div>
+            <dt>Cause</dt>
+            <dd>The relevance gate covered only one of the two sources that reach the prompt.</dd>
+          </div>
+          <div>
+            <dt>Fix</dt>
+            <dd>Case search now draws a wider pool of 20 cases by hybrid search, reranks them against the
+              customer's own wording, keeps the top 4, and drops any case scoring under 0.50. The floor comes
+              from the precedents eval: the best wrong case scored 0.44, and the intended ones 0.84 or
+              more.</dd>
+          </div>
+          <div class="note__result">
+            <dt>Result</dt>
+            <dd>A case reaches the drafter only if it clears the floor, so an unrelated case can't ride along
+              with a strong one. The 30-case eval hasn't been re-run on the new path yet.</dd>
+          </div>
+          <div>
+            <dt>Lesson</dt>
+            <dd>Every source that reaches the prompt needs its own gate.</dd>
+          </div>
+        </dl>
+      </article>
+
+      <article class="note issue" id="issue-remedy">
+        <p class="issue__meta">Generation</p>
+        <h2><a href="#issue-remedy">Drafts offered remedies where policy hands off</a></h2>
+        <dl class="note__parts">
+          <div>
+            <dt>Problem</dt>
+            <dd>The generation eval scored faithfulness at 0.99, but correctness only 0.72 to 0.74 across three
+              runs, and four goldens kept failing the same way. For a burn injury (scored 0.2 to 0.4), the draft
+              authorised a refund and a replacement, where policy says support stops offering remedies and Legal
+              decides. For foreign material in food, it promised an immediate full refund.</dd>
+          </div>
+          <div>
+            <dt>Cause</dt>
+            <dd>This wasn't hallucination. The retrieved context really did hold both the remedy clauses and the
+              safety or legal override, and the draft blended them. The prompt only said to name which extract
+              applies when two conflict. On top of that, intake flagged legal, safety, recall,
+              vulnerable-customer and above-authority complaints, and then threw the flags away.</dd>
+          </div>
+          <div>
+            <dt>Fix</dt>
+            <dd>Intake's risk flags now reach the drafting prompt, and the prompt carries an explicit precedence
+              rule. When an extract routes the complaint elsewhere (injury, safety, legal, fraud, recall), the
+              draft leads with "no remedy, hand off to …", cites that extract, and offers nothing.</dd>
+          </div>
+          <div class="note__result">
+            <dt>Result</dt>
+            <dd>The rule is in the current prompt. The generation eval hasn't been re-run on it yet, so there is
+              no "after" number.</dd>
+          </div>
+          <div>
+            <dt>Lesson</dt>
+            <dd>High faithfulness doesn't mean correct: a draft can say only true things and still reach the wrong
+              conclusion.</dd>
+          </div>
+        </dl>
+      </article>
+
+      <article class="note issue" id="issue-event-loop">
+        <p class="issue__meta">Evals</p>
+        <h2><a href="#issue-event-loop">"Event loop is closed" partway through an eval</a></h2>
+        <dl class="note__parts">
+          <div>
+            <dt>Problem</dt>
+            <dd>An eval run over the real graph path died partway through the dataset with "Event loop is
+              closed".</dd>
+          </div>
+          <div>
+            <dt>Cause</dt>
+            <dd>The cached embedding client binds its connection pool to the event loop that first uses it. A
+              test file that started a fresh loop for each golden left the client tied to a loop that had already
+              closed.</dd>
+          </div>
+          <div>
+            <dt>Fix</dt>
+            <dd>Async eval runs process the whole dataset in one loop, with a fixed number of goldens in flight
+              at once. Every command-line tool follows the same rule: exactly one event loop per process.</dd>
+          </div>
+          <div class="note__result">
+            <dt>Result</dt>
+            <dd>Full 30-golden runs complete in one go.</dd>
+          </div>
+          <div>
+            <dt>Lesson</dt>
+            <dd>A cached async client belongs to one event loop for its whole life.</dd>
+          </div>
+        </dl>
+      </article>
+
+      <article class="note issue" id="issue-precision">
+        <p class="issue__meta">Evals</p>
+        <h2><a href="#issue-precision">A precision score that fell as recall rose</a></h2>
+        <dl class="note__parts">
+          <div>
+            <dt>Problem</dt>
+            <dd>
+              <p>While tuning how many policy chunks to keep after reranking, contextual precision fell every
+                time the count went up, which read as "more chunks, more noise":</p>
+              <table class="issue__table">
+                <thead><tr><th scope="col">Chunks kept</th><th scope="col">Precision</th><th scope="col">Recall</th></tr></thead>
+                <tbody>
+                  <tr><td>5</td><td>0.956</td><td>0.642</td></tr>
+                  <tr><td>10</td><td>0.858</td><td>0.827</td></tr>
+                  <tr><td>15</td><td>0.802</td><td>0.887</td></tr>
+                  <tr><td>20</td><td>0.778</td><td>0.955</td></tr>
+                </tbody>
+              </table>
+              <p class="issue__note">Dense search plus rerank, one run per row, 30 goldens.</p>
+            </dd>
+          </div>
+          <div>
+            <dt>Cause</dt>
+            <dd>The metric averages precision only at the positions that hold a relevant chunk, so it measures
+              ranking, not noise. Junk below the last relevant chunk costs nothing: deleting about 4 trailing junk
+              chunks from a top-20 run left the score at 0.7831, unchanged to four decimals. Meanwhile, a relevant
+              chunk newly recovered at rank 13 adds 7/13 = 0.54 to the average, so the metric charges for exactly
+              the recall that was gained.</dd>
+          </div>
+          <div>
+            <dt>Fix</dt>
+            <dd>Precision is now compared only at a fixed chunk count. The cost of a bigger context is judged by
+              tokens and by how many of the chunks are relevant.</dd>
+          </div>
+          <div class="note__result">
+            <dt>Result</dt>
+            <dd>The pipeline keeps 12 chunks after one rerank. On the accepted run that gives a recall of 0.935
+              and a precision of 0.845.</dd>
+          </div>
+          <div>
+            <dt>Lesson</dt>
+            <dd>Know what a metric averages over before reading a trend in it.</dd>
+          </div>
+        </dl>
+      </article>
+
+      <article class="note issue" id="issue-case-notes">
+        <p class="issue__meta">Data flywheel</p>
+        <h2><a href="#issue-case-notes">Customer letters would have become case notes</a></h2>
+        <dl class="note__parts">
+          <div>
+            <dt>Problem</dt>
+            <dd>The first version of turning a resolved ticket into a past case stored the reply sent to the
+              customer as the case's resolution. That reply is a letter: a greeting, the customer addressed by
+              name, and details about their order. The next agent needs a short note of what was done and
+              why.</dd>
+          </div>
+          <div>
+            <dt>Cause</dt>
+            <dd>The text written for the customer was reused, as it was, for a different reader.</dd>
+          </div>
+          <div>
+            <dt>Fix</dt>
+            <dd>A model now rewrites the sent reply, together with any department answers, into a resolution note
+              of 2 to 4 sentences. The note is in the past tense and an internal voice, with no greeting. It may
+              not state any fact the reply or the department didn't, and it may not include a name, email
+              address, phone number, address, or an order, invoice or account number.</dd>
+          </div>
+          <div class="note__result">
+            <dt>Result</dt>
+            <dd>Every case added by the flywheel reads like the seed cases: what was checked, the remedy, and any
+              condition attached to it.</dd>
+          </div>
+          <div>
+            <dt>Lesson</dt>
+            <dd>Text written for one reader rarely suits another, even when the facts are the same.</dd>
+          </div>
+        </dl>
+      </article>
+
+      <article class="note issue" id="issue-skipped">
+        <p class="issue__meta">Ingestion</p>
+        <h2><a href="#issue-skipped">Tuning changes re-ran as "skipped"</a></h2>
+        <dl class="note__parts">
+          <div>
+            <dt>Problem</dt>
+            <dd>After a chunking change, the seed run reported <code>skipped=54</code>: every document in the
+              corpus was skipped. The run ended as a success, and the index still held the old chunks.</dd>
+          </div>
+          <div>
+            <dt>Cause</dt>
+            <dd>The key that decides whether a document is unchanged was a hash of its text alone. A chunking
+              change doesn't change the text, so every key still matched.</dd>
+          </div>
+          <div>
+            <dt>Fix</dt>
+            <dd>The key now hashes the text together with a recipe: the chunk size, the overlap, the embedding
+              model and vector dimensions, and a version label for rule changes that the numbers can't capture.
+              The stored field was renamed to match its new meaning, and a force option covers any change that no
+              recipe captures. The chunk-level hash, which fixes each point's ID, was left alone, so that text
+              nobody edited keeps its IDs.</dd>
+          </div>
+          <div class="note__result">
+            <dt>Result</dt>
+            <dd>A chunking change now re-ingests each policy once, and the run after that skips again. The first
+              run after the fix re-ingested the whole corpus, because no old key could match a new one.</dd>
+          </div>
+          <div>
+            <dt>Lesson</dt>
+            <dd>A cache key has to cover everything that shapes the output, not just the input. And a "skipped"
+              count deserves as much suspicion as an error.</dd>
+          </div>
+        </dl>
+      </article>
+
+      <nav class="area__pager" aria-label="Pages">
+        <a href="engineering.html">← Engineering notes</a>
+        <a href="index.html">Project page →</a>
+      </nav>
+    </main>
+  </div>
+
+  <footer class="footer">
+    <p>Resolvr · built by Abhimanyu Dasarwar</p>
+  </footer>
+
+  <script type="module" src="engineering.js"></script>
+</body>
+</html>

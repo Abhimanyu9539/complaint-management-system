@@ -1,0 +1,344 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Data flywheel — Resolvr engineering notes</title>
+  <meta name="description" content="How Resolvr turns resolved tickets into past cases, note by note.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,500;9..144,600&family=Inter:wght@400;500;600&display=swap">
+  <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+
+  <header class="topbar">
+    <nav class="topbar__inner" aria-label="Site">
+      <a class="brand" href="index.html">Resolvr</a>
+      <ul class="topbar__links">
+        <li><a href="index.html">Project page</a></li>
+        <li><a href="engineering.html">Engineering notes</a></li>
+        <li><a href="issues.html">Issues and fixes</a></li>
+        <li><a href="https://github.com/Abhimanyu9539/complaint-management-system">GitHub</a></li>
+      </ul>
+    </nav>
+  </header>
+
+  <div class="notes">
+    <aside class="notes__side">
+      <details class="notes__toc" open>
+      <summary class="notes__navtitle">Contents</summary>
+      <nav class="notes__nav" aria-label="Engineering notes">
+        <ol class="notes__areas">
+          <li><a class="notes__area" href="engineering.html">Overview</a></li>
+          <li><a class="notes__area" href="ingestion.html">Ingestion</a></li>
+          <li><a class="notes__area" href="retrieval.html">Retrieval</a></li>
+          <li><a class="notes__area" href="orchestration.html">Orchestration</a></li>
+          <li><a class="notes__area" href="safety.html">Safety</a></li>
+          <li><a class="notes__area" href="review.html">Review and escalation</a></li>
+          <li><a class="notes__area" href="channels.html">Channels</a></li>
+          <li>
+            <a class="notes__area" href="flywheel.html" aria-current="page">Data flywheel</a>
+            <ol class="notes__entries">
+              <li><a href="#flywheel-loop">What the loop is for</a></li>
+              <li><a href="#flywheel-daily">A daily job, not at send time</a></li>
+              <li><a href="#flywheel-eligible">Which tickets become cases</a></li>
+              <li><a href="#flywheel-case">Writing the case</a></li>
+              <li><a href="#flywheel-dedupe">One case per kind of complaint</a></li>
+              <li><a href="#flywheel-index">Into the index, and out again</a></li>
+            </ol>
+          </li>
+          <li><a class="notes__area" href="evals.html">Evals</a></li>
+          <li><a class="notes__area" href="operations.html">Operations</a></li>
+        </ol>
+        <a class="notes__out" href="issues.html">Issues and fixes →</a>
+      </nav>
+      </details>
+    </aside>
+
+    <main id="main" class="notes__main">
+      <header class="notes__head">
+        <p class="notes__kicker">Engineering notes · Area 7</p>
+        <h1>Data flywheel</h1>
+        <p class="section__lede">Every resolved ticket can teach the next draft. Once a day, a job turns the previous day's resolved tickets into past cases: scrubbed, summarised into a short resolution note, checked against the cases already there, and indexed. A case minted from an escalated ticket carries its department's answer, which later drafts can cite, so the knowledge base grows from the agents' own work.</p>
+      </header>
+
+<figure class="diagram">
+<div class="diagram__scroll">
+<svg viewBox="0 0 760 222" role="img" aria-label="The flywheel loop: a resolved ticket becomes a past case that later drafts can use">
+<defs><marker id="ah-loop" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="dg-head" d="M0,0 L10,5 L0,10 z"/></marker></defs>
+<rect class="dg-box" x="10" y="24" width="170" height="60" rx="10"/>
+<text class="dg-t" x="95.0" y="50.0" text-anchor="middle">Ticket resolved</text>
+<text class="dg-s" x="95.0" y="67.0" text-anchor="middle">the reply was sent</text>
+<rect class="dg-box" x="200" y="24" width="170" height="60" rx="10"/>
+<text class="dg-t" x="285.0" y="50.0" text-anchor="middle">Daily job</text>
+<text class="dg-s" x="285.0" y="67.0" text-anchor="middle">01:00 India time</text>
+<rect class="dg-box" x="390" y="24" width="170" height="60" rx="10"/>
+<text class="dg-t" x="475.0" y="50.0" text-anchor="middle">Past case</text>
+<text class="dg-s" x="475.0" y="67.0" text-anchor="middle">scrubbed, noted, indexed</text>
+<rect class="dg-box" x="580" y="24" width="170" height="60" rx="10"/>
+<text class="dg-t" x="665.0" y="50.0" text-anchor="middle">Case search</text>
+<text class="dg-s" x="665.0" y="67.0" text-anchor="middle">finds it for a new one</text>
+<rect class="dg-accent" x="580" y="150" width="170" height="60" rx="10"/>
+<text class="dg-t" x="665.0" y="176.0" text-anchor="middle">Next draft</text>
+<text class="dg-s" x="665.0" y="193.0" text-anchor="middle">its answer as guidance</text>
+<rect class="dg-box dg-dash" x="290" y="150" width="170" height="60" rx="10"/>
+<text class="dg-t" x="375.0" y="176.0" text-anchor="middle">Escalation rate</text>
+<text class="dg-s" x="375.0" y="193.0" text-anchor="middle">the metric it should move</text>
+<path class="dg-line" d="M180,54 L198,54" marker-end="url(#ah-loop)"/>
+<path class="dg-line" d="M370,54 L388,54" marker-end="url(#ah-loop)"/>
+<path class="dg-line" d="M560,54 L578,54" marker-end="url(#ah-loop)"/>
+<path class="dg-line" d="M665,84 L665,148" marker-end="url(#ah-loop)"/>
+<path class="dg-line" d="M580,180 L462,180" marker-end="url(#ah-loop)"/>
+<path class="dg-line" d="M290,180 L95,180 L95,86" marker-end="url(#ah-loop)"/>
+<text class="dg-s" x="192" y="172" text-anchor="middle">resolved directly</text>
+</svg>
+</div>
+<figcaption>The loop the flywheel closes. A case minted from an escalated ticket carries its department's answer, which a later draft can cite. Whether minted cases lower the escalation rate hasn't been measured yet.</figcaption>
+</figure>
+
+        <article class="note" id="flywheel-loop">
+          <h2><a href="#flywheel-loop">What the loop is for</a></h2>
+          <p>The seed corpus starts with a fixed set of past cases. Every ticket an agent resolves is a new example of a complaint and what was done about it, and the flywheel adds those examples back, so the case search has more to find next time. The cases that matter most come from escalated tickets. They carry the department's answer, and when a later complaint is close enough, that answer is offered to the drafter as earlier department guidance.</p>
+          <p>The metric the loop should move is the escalation rate: the share of resolved tickets that needed a department. The admin pages show it beside the case corpus split the same way, into cases resolved directly and after an escalation. What minted cases add hasn't been measured yet, and the baseline for that comparison is recorded: with seed cases only, the ticket graph scored a correctness of 0.69 on 30 goldens, 24 of them passing. The mechanism itself is measured. When the right earlier answer is in the corpus, citing it raised correctness from 0.60 to 0.70; see <a href="review.html#review-precedents">earlier answers as guidance</a>.</p>
+        </article>
+
+        <article class="note" id="flywheel-daily">
+          <h2><a href="#flywheel-daily">A daily job, not a send-time task</a></h2>
+          <p>Cases used to be added by a background task the moment a reply was sent. That lost tasks on a restart, added tickets the customer reopened soon after, and filled the corpus with near-copies; see <a href="issues.html#issue-mint-on-send">cases added at send time</a>. Nothing is added at send time now. An Airflow job runs at 01:00 India time and takes up to 500 tickets resolved the day before, midnight to midnight India time, that are still resolved when it runs. The day is computed with a fixed offset of 5 hours 30 minutes, which is exact because India has no daylight saving.</p>
+          <p>Airflow is plumbing, as n8n is for email. It lists the day's tickets through the API, then asks the API to mint each one, sending a shared job secret; the API decides what happens to every ticket. Tickets are minted one at a time, so a case minted earlier in the run is already searchable when the next ticket's duplicate check runs. A failed mint answers 500, and Airflow retries it up to 3 times, 5 minutes apart. The run ends with one summary line, the tickets it saw and how many were minted, duplicates or skipped, and any earlier day can be run again by giving its date.</p>
+<figure class="diagram">
+<div class="diagram__scroll">
+<svg viewBox="0 0 760 214" role="img" aria-label="The daily Airflow run: list the resolved tickets, mint them one at a time, summarise">
+<defs><marker id="ah-dag" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="dg-head" d="M0,0 L10,5 L0,10 z"/></marker></defs>
+<text class="dg-l" x="180" y="16" text-anchor="start">AIRFLOW: SCHEDULES AND RETRIES, DECIDES NOTHING</text>
+<rect class="dg-box" x="10" y="46" width="140" height="56" rx="10"/>
+<text class="dg-t" x="80.0" y="70.0" text-anchor="middle">Every day</text>
+<text class="dg-s" x="80.0" y="87.0" text-anchor="middle">01:00 India time</text>
+<rect class="dg-box" x="180" y="30" width="170" height="88" rx="10"/>
+<text class="dg-t" x="265.0" y="54" text-anchor="middle">List resolved</text>
+<text class="dg-s" x="265.0" y="74" text-anchor="middle">yesterday&#x27;s tickets that</text>
+<text class="dg-s" x="265.0" y="90" text-anchor="middle">are still resolved,</text>
+<text class="dg-s" x="265.0" y="106" text-anchor="middle">up to 500</text>
+<rect class="dg-store" x="392" y="22" width="170" height="88" rx="10"/>
+<rect class="dg-store" x="386" y="26" width="170" height="88" rx="10"/>
+<rect class="dg-box" x="380" y="30" width="170" height="88" rx="10"/>
+<text class="dg-t" x="465.0" y="54" text-anchor="middle">Mint one ticket</text>
+<text class="dg-s" x="465.0" y="74" text-anchor="middle">one at a time,</text>
+<text class="dg-s" x="465.0" y="90" text-anchor="middle">3 retries, 5 min apart</text>
+<rect class="dg-accent" x="590" y="30" width="160" height="88" rx="10"/>
+<text class="dg-t" x="670.0" y="54" text-anchor="middle">Summarise</text>
+<text class="dg-s" x="670.0" y="74" text-anchor="middle">one line: minted,</text>
+<text class="dg-s" x="670.0" y="90" text-anchor="middle">duplicate, skipped</text>
+<path class="dg-line" d="M150,74 L178,74" marker-end="url(#ah-dag)"/>
+<path class="dg-line" d="M350,74 L378,74" marker-end="url(#ah-dag)"/>
+<path class="dg-line" d="M562,74 L588,74" marker-end="url(#ah-dag)"/>
+<rect class="dg-box" x="180" y="156" width="382" height="48" rx="10"/>
+<text class="dg-t" x="371.0" y="176.0" text-anchor="middle">API, with the job secret</text>
+<text class="dg-s" x="371.0" y="193.0" text-anchor="middle">decides what happens to each ticket</text>
+<path class="dg-line dg-dash" d="M265,118 L265,154" marker-end="url(#ah-dag)"/>
+<path class="dg-line dg-dash" d="M465,118 L465,154" marker-end="url(#ah-dag)"/>
+</svg>
+</div>
+<figcaption>The whole job. Minting one ticket at a time means a case minted earlier in the run is already searchable when the next ticket's duplicate check runs.</figcaption>
+</figure>
+        </article>
+
+        <article class="note" id="flywheel-eligible">
+          <h2><a href="#flywheel-eligible">Which tickets become cases</a></h2>
+          <p>For each ticket the API checks, in order, that it is still resolved; that its latest reply was actually sent, accepted or edited, so the text stored is what the customer received; and that it has a department, the one it was escalated to or else the predicted one. A ticket that fails a check is skipped, and the reason goes back to the job.</p>
+          <p>A ticket the customer reopened and an agent resolved again already has a case. That case is refreshed with the new text and skips the duplicate check, since it is the same ticket. Only a ticket with no case yet goes through the duplicate check.</p>
+<figure class="diagram">
+<div class="diagram__scroll">
+<svg viewBox="0 0 760 386" role="img" aria-label="The checks a resolved ticket passes before it becomes a past case">
+<defs><marker id="ah-mint" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="dg-head" d="M0,0 L10,5 L0,10 z"/></marker></defs>
+<rect class="dg-box" x="10" y="20" width="260" height="46" rx="10"/>
+<text class="dg-t" x="140.0" y="39.0" text-anchor="middle">No longer resolved?</text>
+<text class="dg-s" x="140.0" y="56.0" text-anchor="middle">reopened after its day</text>
+<path class="dg-line" d="M270,43 L538,43" marker-end="url(#ah-mint)"/>
+<text class="dg-s" x="280" y="36" text-anchor="start">yes</text>
+<path class="dg-line" d="M140,66 L140,80" marker-end="url(#ah-mint)"/>
+<rect class="dg-box" x="10" y="82" width="260" height="46" rx="10"/>
+<text class="dg-t" x="140.0" y="101.0" text-anchor="middle">No sent reply?</text>
+<text class="dg-s" x="140.0" y="118.0" text-anchor="middle">accepted or edited, then sent</text>
+<path class="dg-line" d="M270,105 L538,105" marker-end="url(#ah-mint)"/>
+<text class="dg-s" x="280" y="98" text-anchor="start">yes</text>
+<path class="dg-line" d="M140,128 L140,142" marker-end="url(#ah-mint)"/>
+<rect class="dg-box" x="10" y="144" width="260" height="46" rx="10"/>
+<text class="dg-t" x="140.0" y="163.0" text-anchor="middle">No department?</text>
+<text class="dg-s" x="140.0" y="180.0" text-anchor="middle">escalated to, or predicted</text>
+<path class="dg-line" d="M270,167 L538,167" marker-end="url(#ah-mint)"/>
+<text class="dg-s" x="280" y="160" text-anchor="start">yes</text>
+<path class="dg-line" d="M140,190 L140,204" marker-end="url(#ah-mint)"/>
+<rect class="dg-box" x="10" y="206" width="260" height="46" rx="10"/>
+<text class="dg-t" x="140.0" y="225.0" text-anchor="middle">Has a case already?</text>
+<text class="dg-s" x="140.0" y="242.0" text-anchor="middle">resolved again after a reopen</text>
+<path class="dg-line" d="M270,229 L538,229" marker-end="url(#ah-mint)"/>
+<text class="dg-s" x="280" y="222" text-anchor="start">yes</text>
+<path class="dg-line" d="M140,252 L140,266" marker-end="url(#ah-mint)"/>
+<rect class="dg-box" x="10" y="268" width="260" height="46" rx="10"/>
+<text class="dg-t" x="140.0" y="287.0" text-anchor="middle">Covered by a past case?</text>
+<text class="dg-s" x="140.0" y="304.0" text-anchor="middle">the duplicate check</text>
+<path class="dg-line" d="M270,291 L538,291" marker-end="url(#ah-mint)"/>
+<text class="dg-s" x="280" y="284" text-anchor="start">yes</text>
+<path class="dg-line" d="M140,314 L140,328" marker-end="url(#ah-mint)"/>
+<rect class="dg-store" x="540" y="20" width="210" height="170" rx="10"/>
+<text class="dg-t" x="645.0" y="101.0" text-anchor="middle">Skipped</text>
+<text class="dg-s" x="645.0" y="118.0" text-anchor="middle">the reason is returned</text>
+<rect class="dg-accent" x="540" y="206" width="210" height="46" rx="10"/>
+<text class="dg-t" x="645.0" y="225.0" text-anchor="middle">Case refreshed</text>
+<text class="dg-s" x="645.0" y="242.0" text-anchor="middle">no duplicate check</text>
+<rect class="dg-store" x="540" y="268" width="210" height="46" rx="10"/>
+<text class="dg-t" x="645.0" y="287.0" text-anchor="middle">Duplicate</text>
+<text class="dg-s" x="645.0" y="304.0" text-anchor="middle">noted on the ticket</text>
+<rect class="dg-accent" x="10" y="330" width="260" height="46" rx="10"/>
+<text class="dg-t" x="140.0" y="349.0" text-anchor="middle">Case minted</text>
+<text class="dg-s" x="140.0" y="366.0" text-anchor="middle">indexed as its own job</text>
+</svg>
+</div>
+<figcaption>Each ticket takes the first branch that applies: a yes goes right, a no goes down. Only a ticket with no case yet faces the duplicate check.</figcaption>
+</figure>
+        </article>
+
+        <article class="note" id="flywheel-case">
+          <h2><a href="#flywheel-case">Writing the case</a></h2>
+          <p>A past case has three labelled parts: the complaint, the department's guidance on escalated tickets, and the resolution. Its title names the ticket, department and category, such as "T-21 — returns / other". Everything is scrubbed first: the ticket's own order and invoice numbers become placeholders, then Presidio removes names and contact details, as described under <a href="safety.html#safety-cases">scrubbing past cases</a>.</p>
+          <p>The resolution isn't the reply itself. A reply is a letter, with a greeting and the customer's details, and the next agent needs a note; see <a href="issues.html#issue-case-notes">customer letters would have become case notes</a>. The cheaper model writes 2 to 4 sentences in an internal voice from the complaint, the department's answers and the sent reply, and may not state anything those don't. The note is checked for figures neither source gives, then scrubbed. If it fails the check, or the model call fails, the scrubbed reply is stored instead, and the ticket's event records that the fallback was used.</p>
+<figure class="diagram">
+<div class="diagram__scroll">
+<svg viewBox="0 0 760 256" role="img" aria-label="A minted case: the complaint, the department's answers and a resolution note, each scrubbed">
+<defs><marker id="ah-case" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="dg-head" d="M0,0 L10,5 L0,10 z"/></marker></defs>
+<text class="dg-l" x="10" y="40" text-anchor="start">FROM THE TICKET</text>
+<rect class="dg-box" x="430" y="16" width="320" height="230" rx="12"/>
+<text class="dg-t" x="446" y="40" text-anchor="start">T-21 — returns / other</text>
+<rect class="dg-box" x="10" y="52" width="190" height="50" rx="10"/>
+<text class="dg-t" x="105.0" y="73.0" text-anchor="middle">Complaint</text>
+<text class="dg-s" x="105.0" y="90.0" text-anchor="middle">subject and body</text>
+<rect class="dg-store" x="444" y="52" width="292" height="50" rx="8"/>
+<text class="dg-l" x="458" y="72" text-anchor="start">COMPLAINT</text>
+<text class="dg-s" x="458" y="90" text-anchor="start">the complaint, masked</text>
+<path class="dg-line" d="M200,77 L442,77" marker-end="url(#ah-case)"/>
+<text class="dg-s" x="321" y="70" text-anchor="middle">masked</text>
+<rect class="dg-box" x="10" y="116" width="190" height="50" rx="10"/>
+<text class="dg-t" x="105.0" y="137.0" text-anchor="middle">Department answers</text>
+<text class="dg-s" x="105.0" y="154.0" text-anchor="middle">oldest first, if any</text>
+<rect class="dg-store" x="444" y="116" width="292" height="50" rx="8"/>
+<text class="dg-l" x="458" y="136" text-anchor="start">DEPARTMENT GUIDANCE</text>
+<text class="dg-s" x="458" y="154" text-anchor="start">their answers, masked; escalated tickets only</text>
+<path class="dg-line" d="M200,141 L442,141" marker-end="url(#ah-case)"/>
+<text class="dg-s" x="321" y="134" text-anchor="middle">masked</text>
+<rect class="dg-box" x="10" y="180" width="190" height="50" rx="10"/>
+<text class="dg-t" x="105.0" y="201.0" text-anchor="middle">Sent reply</text>
+<text class="dg-s" x="105.0" y="218.0" text-anchor="middle">as the agent left it</text>
+<rect class="dg-store" x="444" y="180" width="292" height="50" rx="8"/>
+<text class="dg-l" x="458" y="200" text-anchor="start">RESOLUTION</text>
+<text class="dg-s" x="458" y="218" text-anchor="start">a 2 to 4 sentence note, checked for figures</text>
+<path class="dg-line" d="M200,205 L442,205" marker-end="url(#ah-case)"/>
+<text class="dg-s" x="321" y="198" text-anchor="middle">a model writes the note</text>
+</svg>
+</div>
+<figcaption>The three labelled parts stay in the indexed text, so a search hit reads as the complaint, what the department said and what was done. If the note states a figure neither source gives, the masked reply is stored instead.</figcaption>
+</figure>
+        </article>
+
+        <article class="note" id="flywheel-dedupe">
+          <h2><a href="#flywheel-dedupe">One case per kind of complaint</a></h2>
+          <p>Before a new case is added, the case search runs on its complaint, hybrid search reranked against the complaint, and keeps the top 3. Any case scoring 0.70 or more, the same bar as earlier department guidance, goes to a judge on the cheaper model with two questions. Is it the same complaint: the same kind of problem with the same kind of product? And was it resolved the same way? A refund and a replacement are different resolutions, and so is the same remedy with a different condition. Only two yeses make a duplicate.</p>
+          <p>A duplicate isn't minted, and the ticket's timeline shows that a similar case is already in the knowledge base. The judge is told to answer no when unsure, and a failed search or judge call mints the case anyway: a missed duplicate costs a little space, and a lost case costs an example. If reranking is switched off, the check is skipped, because the scores would be on another scale and 0.70 would mean nothing. Every candidate's score and verdict is logged, which is what the threshold would be tuned from.</p>
+<figure class="diagram">
+<div class="diagram__scroll">
+<svg viewBox="0 0 760 214" role="img" aria-label="The duplicate check: case search, a 0.70 score bar, then a two-question model judge">
+<defs><marker id="ah-dedupe" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="dg-head" d="M0,0 L10,5 L0,10 z"/></marker></defs>
+<rect class="dg-box" x="10" y="40" width="130" height="56" rx="10"/>
+<text class="dg-t" x="75.0" y="64.0" text-anchor="middle">New case</text>
+<text class="dg-s" x="75.0" y="81.0" text-anchor="middle">about to be minted</text>
+<rect class="dg-box" x="170" y="24" width="170" height="88" rx="10"/>
+<text class="dg-t" x="255.0" y="48" text-anchor="middle">Case search</text>
+<text class="dg-s" x="255.0" y="68" text-anchor="middle">hybrid, reranked by</text>
+<text class="dg-s" x="255.0" y="84" text-anchor="middle">the complaint, top 3</text>
+<rect class="dg-box" x="370" y="24" width="150" height="88" rx="10"/>
+<text class="dg-t" x="445.0" y="48" text-anchor="middle">Score ≥ 0.70?</text>
+<text class="dg-s" x="445.0" y="68" text-anchor="middle">the same bar as</text>
+<text class="dg-s" x="445.0" y="84" text-anchor="middle">earlier guidance</text>
+<rect class="dg-box" x="550" y="24" width="200" height="92" rx="10"/>
+<text class="dg-t" x="650.0" y="48" text-anchor="middle">Model judge</text>
+<text class="dg-s" x="650.0" y="68" text-anchor="middle">same complaint?</text>
+<text class="dg-s" x="650.0" y="84" text-anchor="middle">same resolution?</text>
+<text class="dg-s" x="650.0" y="100" text-anchor="middle">cheaper model</text>
+<path class="dg-line" d="M140,68 L168,68" marker-end="url(#ah-dedupe)"/>
+<path class="dg-line" d="M340,68 L368,68" marker-end="url(#ah-dedupe)"/>
+<path class="dg-line" d="M520,68 L548,68" marker-end="url(#ah-dedupe)"/>
+<text class="dg-s" x="534" y="60" text-anchor="middle">yes</text>
+<path class="dg-line" d="M445,112 L445,154" marker-end="url(#ah-dedupe)"/>
+<text class="dg-s" x="437" y="138" text-anchor="end">no</text>
+<path class="dg-line" d="M600,116 L600,134 L475,134 L475,154" marker-end="url(#ah-dedupe)"/>
+<text class="dg-s" x="538" y="128" text-anchor="middle">either no</text>
+<path class="dg-line" d="M700,116 L700,154" marker-end="url(#ah-dedupe)"/>
+<text class="dg-s" x="708" y="138" text-anchor="start">both yes</text>
+<rect class="dg-accent" x="170" y="156" width="340" height="48" rx="10"/>
+<text class="dg-t" x="340.0" y="176.0" text-anchor="middle">Minted</text>
+<text class="dg-s" x="340.0" y="193.0" text-anchor="middle">no past case covers it</text>
+<rect class="dg-store" x="550" y="156" width="200" height="48" rx="10"/>
+<text class="dg-t" x="650.0" y="176.0" text-anchor="middle">Duplicate</text>
+<text class="dg-s" x="650.0" y="193.0" text-anchor="middle">skipped, noted on the ticket</text>
+</svg>
+</div>
+<figcaption>Only cases scoring 0.70 or more reach the judge, and it has to say yes twice. A failed search or judge call mints the case anyway: one case too many is safer than one lost.</figcaption>
+</figure>
+        </article>
+
+        <article class="note" id="flywheel-index">
+          <h2><a href="#flywheel-index">Into the index, and out again</a></h2>
+          <p>A minted case is saved and indexed as its own ingestion job, so a failed indexing run shows on the admin ingestion page and can be retried there like any other document; see <a href="ingestion.html#ingestion-admin">ingestion from the admin panel</a>. The ticket's timeline gets a case-minted event with the model and prompt version that wrote the note, and a metric counts every outcome: minted, duplicate, skipped and failed.</p>
+          <p>A case that shouldn't be there can be removed with a command given its ticket number. It flags the case as being deleted, removes its points from Qdrant, deletes the row, whose chunks go with it, and notes the removal on the ticket. A crash part-way leaves the row flagged, and running the command again finishes the job. The command only removes cases the flywheel added; seed cases are refused.</p>
+<figure class="diagram">
+<div class="diagram__scroll">
+<svg viewBox="0 0 760 156" role="img" aria-label="Removing a minted case: flag it, remove its points, delete the row, note it on the ticket">
+<defs><marker id="ah-remove" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="dg-head" d="M0,0 L10,5 L0,10 z"/></marker></defs>
+<rect class="dg-box" x="10" y="20" width="170" height="82" rx="10"/>
+<text class="dg-t" x="95.0" y="44" text-anchor="middle">Flagged</text>
+<text class="dg-s" x="95.0" y="64" text-anchor="middle">the row is marked as</text>
+<text class="dg-s" x="95.0" y="80" text-anchor="middle">being deleted</text>
+<rect class="dg-box" x="200" y="20" width="170" height="82" rx="10"/>
+<text class="dg-t" x="285.0" y="44" text-anchor="middle">Points removed</text>
+<text class="dg-s" x="285.0" y="64" text-anchor="middle">from Qdrant</text>
+<rect class="dg-box" x="390" y="20" width="170" height="82" rx="10"/>
+<text class="dg-t" x="475.0" y="44" text-anchor="middle">Row deleted</text>
+<text class="dg-s" x="475.0" y="64" text-anchor="middle">its chunks go</text>
+<text class="dg-s" x="475.0" y="80" text-anchor="middle">with it</text>
+<rect class="dg-accent" x="580" y="20" width="170" height="82" rx="10"/>
+<text class="dg-t" x="665.0" y="44" text-anchor="middle">Ticket noted</text>
+<text class="dg-s" x="665.0" y="64" text-anchor="middle">a case-removed</text>
+<text class="dg-s" x="665.0" y="80" text-anchor="middle">event</text>
+<path class="dg-line" d="M180,61 L198,61" marker-end="url(#ah-remove)"/>
+<path class="dg-line" d="M370,61 L388,61" marker-end="url(#ah-remove)"/>
+<path class="dg-line" d="M560,61 L578,61" marker-end="url(#ah-remove)"/>
+<path class="dg-line dg-dash" d="M475,102 L475,126 L95,126 L95,104" marker-end="url(#ah-remove)"/>
+<text class="dg-s" x="285" y="144" text-anchor="middle">a crash part-way: run the command again</text>
+</svg>
+</div>
+<figcaption>Removing a case the flywheel added. Seed cases are refused.</figcaption>
+</figure>
+<figure class="diagram">
+<a class="graph__link" href="assets/clips/flywheel.jpg" data-zoom><img class="graph__img" src="assets/clips/flywheel.jpg" width="960" height="600" loading="lazy" alt="The agents' chat answering whether a refund delayed after a return pickup has happened before, citing T-21 as a resolved case, with the case text in the sources pane and the order number replaced by a placeholder."></a>
+<figcaption>The end of the loop in the recorded demo: the chat answers from T-21, minted a moment earlier. The order number in the case text is a placeholder. Select it to see it larger.</figcaption>
+</figure>
+        </article>
+
+      <nav class="area__pager" aria-label="Pages">
+        <a href="channels.html">← Channels</a>
+        <a href="evals.html">Next: Evals →</a>
+      </nav>
+    </main>
+  </div>
+
+  <footer class="footer">
+    <p>Resolvr · built by Abhimanyu Dasarwar</p>
+  </footer>
+
+  <script type="module" src="zoom.js"></script>
+  <script type="module" src="engineering.js"></script>
+</body>
+</html>

@@ -1,0 +1,440 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Review and escalation — Resolvr engineering notes</title>
+  <meta name="description" content="How Resolvr's review and escalation work, note by note.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,500;9..144,600&family=Inter:wght@400;500;600&display=swap">
+  <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+
+  <header class="topbar">
+    <nav class="topbar__inner" aria-label="Site">
+      <a class="brand" href="index.html">Resolvr</a>
+      <ul class="topbar__links">
+        <li><a href="index.html">Project page</a></li>
+        <li><a href="engineering.html">Engineering notes</a></li>
+        <li><a href="issues.html">Issues and fixes</a></li>
+        <li><a href="https://github.com/Abhimanyu9539/complaint-management-system">GitHub</a></li>
+      </ul>
+    </nav>
+  </header>
+
+  <div class="notes">
+    <aside class="notes__side">
+      <details class="notes__toc" open>
+      <summary class="notes__navtitle">Contents</summary>
+      <nav class="notes__nav" aria-label="Engineering notes">
+        <ol class="notes__areas">
+          <li><a class="notes__area" href="engineering.html">Overview</a></li>
+          <li><a class="notes__area" href="ingestion.html">Ingestion</a></li>
+          <li><a class="notes__area" href="retrieval.html">Retrieval</a></li>
+          <li><a class="notes__area" href="orchestration.html">Orchestration</a></li>
+          <li><a class="notes__area" href="safety.html">Safety</a></li>
+          <li>
+            <a class="notes__area" href="review.html" aria-current="page">Review and escalation</a>
+            <ol class="notes__entries">
+              <li><a href="#review-gate">The review gate</a></li>
+              <li><a href="#review-workbench">The workbench</a></li>
+              <li><a href="#review-send">Send, edit or discard</a></li>
+              <li><a href="#review-escalation">Escalating a ticket</a></li>
+              <li><a href="#review-answer">The answer as source [1]</a></li>
+              <li><a href="#review-precedents">Earlier answers as guidance</a></li>
+              <li><a href="#review-record">Everything on record</a></li>
+            </ol>
+          </li>
+          <li><a class="notes__area" href="channels.html">Channels</a></li>
+          <li><a class="notes__area" href="flywheel.html">Data flywheel</a></li>
+          <li><a class="notes__area" href="evals.html">Evals</a></li>
+          <li><a class="notes__area" href="operations.html">Operations</a></li>
+        </ol>
+        <a class="notes__out" href="issues.html">Issues and fixes →</a>
+      </nav>
+      </details>
+    </aside>
+
+    <main id="main" class="notes__main">
+      <header class="notes__head">
+        <p class="notes__kicker">Engineering notes · Area 5</p>
+        <h1>Review and escalation</h1>
+        <p class="section__lede">Nothing reaches a customer until an agent sends it: that is the first rule of the company's AI drafting policy, and this area is where it holds. A plain function decides whether a draft needs a closer look, the workbench puts the evidence beside the draft, and the agent sends, edits, discards or escalates. A department's answer comes back as the draft's first source, and every action is recorded.</p>
+      </header>
+
+<figure class="diagram">
+<div class="diagram__scroll">
+<svg viewBox="0 0 760 316" role="img" aria-label="The statuses a ticket moves through, from new to resolved, with the escalation loop">
+<defs><marker id="ah-review" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="dg-head" d="M0,0 L10,5 L0,10 z"/></marker></defs>
+<text class="dg-l" x="350" y="18" text-anchor="middle">THE AGENT REVIEWS</text>
+<rect class="dg-store dg-dash" x="268" y="26" width="164" height="150" rx="12"/>
+<rect class="dg-box" x="10" y="75" width="84" height="52" rx="10"/>
+<text class="dg-t" x="52.0" y="97.0" text-anchor="middle">New</text>
+<text class="dg-s" x="52.0" y="114.0" text-anchor="middle">a complaint</text>
+<rect class="dg-box" x="124" y="75" width="116" height="52" rx="10"/>
+<text class="dg-t" x="182.0" y="97.0" text-anchor="middle">Processing</text>
+<text class="dg-s" x="182.0" y="114.0" text-anchor="middle">the graph runs</text>
+<rect class="dg-box" x="282" y="40" width="136" height="50" rx="10"/>
+<text class="dg-t" x="350.0" y="61.0" text-anchor="middle">Needs review</text>
+<text class="dg-s" x="350.0" y="78.0" text-anchor="middle">reasons listed</text>
+<rect class="dg-box" x="282" y="110" width="136" height="50" rx="10"/>
+<text class="dg-t" x="350.0" y="131.0" text-anchor="middle">Drafted</text>
+<text class="dg-s" x="350.0" y="148.0" text-anchor="middle">no reasons</text>
+<rect class="dg-accent" x="640" y="75" width="110" height="52" rx="10"/>
+<text class="dg-t" x="695.0" y="97.0" text-anchor="middle">Resolved</text>
+<text class="dg-s" x="695.0" y="114.0" text-anchor="middle">reply sent</text>
+<rect class="dg-box" x="470" y="220" width="130" height="52" rx="10"/>
+<text class="dg-t" x="535.0" y="242.0" text-anchor="middle">Escalated</text>
+<text class="dg-s" x="535.0" y="259.0" text-anchor="middle">question emailed</text>
+<rect class="dg-box" x="124" y="220" width="170" height="52" rx="10"/>
+<text class="dg-t" x="209.0" y="242.0" text-anchor="middle">Dept responded</text>
+<text class="dg-s" x="209.0" y="259.0" text-anchor="middle">answer saved</text>
+<path class="dg-line" d="M94,101 L122,101" marker-end="url(#ah-review)"/>
+<path class="dg-line" d="M240,101 L266,101" marker-end="url(#ah-review)"/>
+<path class="dg-line" d="M432,96 L638,96" marker-end="url(#ah-review)"/>
+<text class="dg-s" x="535" y="88" text-anchor="middle">agent sends</text>
+<path class="dg-line" d="M432,150 C535,150 535,160 535,218" marker-end="url(#ah-review)"/>
+<text class="dg-s" x="543" y="192" text-anchor="start">agent escalates</text>
+<path class="dg-line" d="M470,246 L296,246" marker-end="url(#ah-review)"/>
+<text class="dg-s" x="383" y="238" text-anchor="middle">department answers</text>
+<path class="dg-line" d="M150,218 L150,129" marker-end="url(#ah-review)"/>
+<text class="dg-s" x="142" y="178" text-anchor="end">redraft</text>
+<path class="dg-line" d="M214,129 L214,218" marker-end="url(#ah-review)"/>
+<text class="dg-s" x="222" y="200" text-anchor="start">draft cites it</text>
+<path class="dg-line" d="M209,272 L209,300 L695,300 L695,129" marker-end="url(#ah-review)"/>
+<text class="dg-s" x="450" y="292" text-anchor="middle">agent sends</text>
+<path class="dg-line dg-dash" d="M695,75 L695,58 L420,58" marker-end="url(#ah-review)"/>
+<text class="dg-s" x="560" y="50" text-anchor="middle">customer replies</text>
+</svg>
+</div>
+<figcaption>Sending always resolves the ticket, and a department's answer sends it back through the graph. Not drawn: Processing failed, which waits for a retry, and escalating or closing a ticket straight from New.</figcaption>
+</figure>
+
+        <article class="note" id="review-gate">
+          <h2><a href="#review-gate">A review gate with no model in it</a></h2>
+          <p>When the ticket graph finishes, a plain function sets the ticket's status. It calls no model: it reads what the run already produced and lists every reason the ticket needs a closer look, in the words the workbench will show. An empty list means Drafted, and any reason means Needs review. A run that drew on a department's answer lands in Dept responded instead, with its reasons still saved.</p>
+          <p>The risk flags come from the analysis step, and they match, one for one, the five cases where the AI drafting policy says a draft may not go out on an agent's judgement alone: a legal trigger, a safety symptom, recall or batch language, a remedy above the agent's authority, and a customer in distress. The policy asks for a lead to review those. The system has two roles, agent and admin, so it holds the ticket and names the reason rather than routing it to a lead.</p>
+          <p>The 60% confidence floor comes from the routing eval. On 30 goldens the classifier put the right department first 26 times; its mean confidence was 72% when it was right and 60% when it was wrong, and 9 of the 30 fell below the floor. The gate doesn't stop a reply being sent. It decides which tickets an agent should read closely first.</p>
+<figure class="diagram">
+<div class="diagram__scroll">
+<svg viewBox="0 0 760 400" role="img" aria-label="The review gate's checks, the reason each one adds, and the status that follows">
+<defs><marker id="ah-gate5" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="dg-head" d="M0,0 L10,5 L0,10 z"/></marker></defs>
+<text class="dg-l" x="10" y="16" text-anchor="start">WHEN</text>
+<text class="dg-l" x="350" y="16" text-anchor="start">THE REASON THE AGENT READS</text>
+<rect class="dg-box" x="10" y="28" width="300" height="30" rx="8"/>
+<text class="dg-m" x="24" y="47.0" text-anchor="start">The classifier gave no department</text>
+<rect class="dg-store" x="350" y="28" width="400" height="30" rx="8"/>
+<text class="dg-m" x="364" y="47" text-anchor="start">No department prediction.</text>
+<path class="dg-line" d="M310,43.0 L348,43.0" marker-end="url(#ah-gate5)"/>
+<rect class="dg-box" x="10" y="66" width="300" height="30" rx="8"/>
+<text class="dg-m" x="24" y="85.0" text-anchor="start">Department confidence under 60%</text>
+<rect class="dg-store" x="350" y="66" width="400" height="30" rx="8"/>
+<text class="dg-m" x="364" y="85" text-anchor="start">Department confidence 52% is below 60%.</text>
+<path class="dg-line" d="M310,81.0 L348,81.0" marker-end="url(#ah-gate5)"/>
+<rect class="dg-box" x="10" y="104" width="300" height="30" rx="8"/>
+<text class="dg-m" x="24" y="123.0" text-anchor="start">No policy cleared the relevance gate</text>
+<rect class="dg-store" x="350" y="104" width="400" height="30" rx="8"/>
+<text class="dg-m" x="364" y="123" text-anchor="start">No policy matched; the draft is only a holding reply.</text>
+<path class="dg-line" d="M310,119.0 L348,119.0" marker-end="url(#ah-gate5)"/>
+<rect class="dg-box" x="10" y="142" width="300" height="30" rx="8"/>
+<text class="dg-m" x="24" y="161.0" text-anchor="start">The output guard failed it twice</text>
+<rect class="dg-store" x="350" y="142" width="400" height="30" rx="8"/>
+<text class="dg-m" x="364" y="161" text-anchor="start">The draft failed the automated checks twice.</text>
+<path class="dg-line" d="M310,157.0 L348,157.0" marker-end="url(#ah-gate5)"/>
+<rect class="dg-box" x="10" y="180" width="300" height="30" rx="8"/>
+<text class="dg-m" x="24" y="199.0" text-anchor="start">The analysis raised a risk flag</text>
+<rect class="dg-store" x="350" y="180" width="400" height="30" rx="8"/>
+<text class="dg-m" x="364" y="199" text-anchor="start">Risk flagged: safety.</text>
+<path class="dg-line" d="M310,195.0 L348,195.0" marker-end="url(#ah-gate5)"/>
+<rect class="dg-box" x="10" y="218" width="300" height="30" rx="8"/>
+<text class="dg-m" x="24" y="237.0" text-anchor="start">Critical severity, set or suggested</text>
+<rect class="dg-store" x="350" y="218" width="400" height="30" rx="8"/>
+<text class="dg-m" x="364" y="237" text-anchor="start">Critical severity.</text>
+<path class="dg-line" d="M310,233.0 L348,233.0" marker-end="url(#ah-gate5)"/>
+<rect class="dg-box" x="10" y="256" width="300" height="46" rx="8"/>
+<text class="dg-m" x="24" y="283.0" text-anchor="start">The draft cites an earlier answer</text>
+<rect class="dg-store" x="350" y="256" width="400" height="46" rx="8"/>
+<text class="dg-m" x="364" y="275" text-anchor="start">Relies on Earlier department guidance (C-1009).</text>
+<text class="dg-m" x="364" y="292" text-anchor="start">Check it applies to this complaint.</text>
+<path class="dg-line" d="M310,279.0 L348,279.0" marker-end="url(#ah-gate5)"/>
+<text class="dg-l" x="10" y="328" text-anchor="start">THE STATUS IT SETS</text>
+<rect class="dg-accent" x="10" y="338" width="236" height="52" rx="10"/>
+<text class="dg-t" x="128.0" y="360.0" text-anchor="middle">Drafted</text>
+<text class="dg-s" x="128.0" y="377.0" text-anchor="middle">when the list is empty</text>
+<rect class="dg-box" x="262" y="338" width="236" height="52" rx="10"/>
+<text class="dg-t" x="380.0" y="360.0" text-anchor="middle">Needs review</text>
+<text class="dg-s" x="380.0" y="377.0" text-anchor="middle">when it holds any reason</text>
+<rect class="dg-box" x="514" y="338" width="236" height="52" rx="10"/>
+<text class="dg-t" x="632.0" y="360.0" text-anchor="middle">Dept responded</text>
+<text class="dg-s" x="632.0" y="377.0" text-anchor="middle">after an answer, reasons kept</text>
+</svg>
+</div>
+<figcaption>Every check and the exact text the workbench shows above the draft. The percentage, the flag and the case are filled in per ticket.</figcaption>
+</figure>
+        </article>
+
+        <article class="note" id="review-workbench">
+          <h2><a href="#review-workbench">The workbench</a></h2>
+          <p>Agents work from one screen. The queue on the left is grouped by status, with the groups that need attention first: department replied, needs review, new, processing, then drafted. J and K move between tickets. The middle column shows the complaint with what the classifier extracted, such as the order number, product and amount, then the progress so far and the full event history.</p>
+          <p>The draft sits in the next column, with its citations as superscripts, its version, model and prompt version, and the gate's reasons above it. On the right is the evidence the draft was offered: the predicted department with its confidence and the runner-up, the suggested severity, and each past case and policy extract with its score. The evidence uses the draft's source numbers, so a reviewer can check a [2] against extract [2] without searching for it.</p>
+<figure class="diagram">
+<a class="graph__link" href="assets/clips/intake.jpg" data-zoom><img class="graph__img" src="assets/clips/intake.jpg" width="960" height="600" loading="lazy" alt="The workbench: the queue grouped by status, a refund complaint with its order details and progress, the draft with superscript citations, and the evidence pane with the predicted department and the policy extracts the draft cites."></a>
+<figcaption>A ticket the gate passed, so it is Drafted with no reasons above the draft. The evidence on the right uses the same numbers as the citations. Select it to see it larger.</figcaption>
+</figure>
+        </article>
+
+        <article class="note" id="review-send">
+          <h2><a href="#review-send">Send, edit or discard</a></h2>
+          <p>The agent edits the draft in place and presses Send. Before anything goes out, the server checks that the ticket can close, that this is the latest draft, and that nobody has sent or discarded it already. Drafts are locked once their ticket is escalated or resolved. A holding reply, the one written when no policy matched, is refused if it is sent unchanged: it promises no resolution, so the agent has to write one in or escalate.</p>
+          <p>The feedback row is written before the email: accepted if the text is unchanged, edited if not. Then the citation markers are stripped and the email goes out, with the ticket number in its subject. A sent event records the draft version, the action and the message id, and the ticket is resolved. If the email fails, the feedback row is removed so the agent can try again.</p>
+          <p>Whether a ticket was resolved directly or after an escalation is read from the ticket's own history, never taken from the request. That split is the escalation rate on the admin pages, and a client that could set the path could set the metric.</p>
+          <p>Discard rejects a draft with a reason, wrong case, wrong tone, wrong policy or other, and an optional note. The ticket stays where it is, and the agent regenerates the draft or escalates. These are the reasons the AI drafting policy asks for, and it calls them the only systematic signal of where retrieval and generation fail. An agent can also close a ticket without a reply.</p>
+<figure class="diagram">
+<div class="diagram__scroll">
+<svg viewBox="0 0 760 244" role="img" aria-label="The steps of sending a reply, and what happens when the email fails">
+<defs><marker id="ah-send" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="dg-head" d="M0,0 L10,5 L0,10 z"/></marker></defs>
+<rect class="dg-box" x="10" y="24" width="150" height="104" rx="10"/>
+<text class="dg-t" x="85.0" y="48" text-anchor="middle">Checks</text>
+<text class="dg-s" x="85.0" y="68" text-anchor="middle">can the ticket close?</text>
+<text class="dg-s" x="85.0" y="84" text-anchor="middle">is it the latest draft?</text>
+<text class="dg-s" x="85.0" y="100" text-anchor="middle">sent or discarded yet?</text>
+<text class="dg-s" x="85.0" y="116" text-anchor="middle">a bare holding reply?</text>
+<rect class="dg-box" x="178" y="24" width="128" height="104" rx="10"/>
+<text class="dg-t" x="242.0" y="48" text-anchor="middle">Feedback saved</text>
+<text class="dg-s" x="242.0" y="68" text-anchor="middle">accepted or edited,</text>
+<text class="dg-s" x="242.0" y="84" text-anchor="middle">one per draft</text>
+<rect class="dg-box" x="324" y="24" width="128" height="104" rx="10"/>
+<text class="dg-t" x="388.0" y="48" text-anchor="middle">Email sent</text>
+<text class="dg-s" x="388.0" y="68" text-anchor="middle">citation marks</text>
+<text class="dg-s" x="388.0" y="84" text-anchor="middle">stripped</text>
+<rect class="dg-box" x="470" y="24" width="128" height="104" rx="10"/>
+<text class="dg-t" x="534.0" y="48" text-anchor="middle">Sent recorded</text>
+<text class="dg-s" x="534.0" y="68" text-anchor="middle">version, action,</text>
+<text class="dg-s" x="534.0" y="84" text-anchor="middle">message id</text>
+<rect class="dg-accent" x="616" y="24" width="134" height="104" rx="10"/>
+<text class="dg-t" x="683.0" y="48" text-anchor="middle">Resolved</text>
+<text class="dg-s" x="683.0" y="68" text-anchor="middle">path read from the</text>
+<text class="dg-s" x="683.0" y="84" text-anchor="middle">ticket&#x27;s history</text>
+<path class="dg-line" d="M160,76 L176,76" marker-end="url(#ah-send)"/>
+<path class="dg-line" d="M306,76 L322,76" marker-end="url(#ah-send)"/>
+<path class="dg-line" d="M452,76 L468,76" marker-end="url(#ah-send)"/>
+<path class="dg-line" d="M598,76 L614,76" marker-end="url(#ah-send)"/>
+<rect class="dg-box dg-dash" x="300" y="170" width="176" height="62" rx="10"/>
+<text class="dg-t" x="388.0" y="194" text-anchor="middle">Email fails</text>
+<text class="dg-s" x="388.0" y="214" text-anchor="middle">feedback removed: retry</text>
+<path class="dg-line" d="M388,128 L388,168" marker-end="url(#ah-send)"/>
+</svg>
+</div>
+<figcaption>Sending, in order. The feedback row goes in before the email, and only one is allowed per draft, so a second click can't send a second email.</figcaption>
+</figure>
+        </article>
+
+        <article class="note" id="review-escalation">
+          <h2><a href="#review-escalation">Escalating to a department</a></h2>
+          <p>When a ticket needs a department, such as Product Safety or Billing, the agent picks one and the cheaper model drafts the question. It writes from the masked complaint, the current draft with its markers removed, and the gate's reasons, so it asks about what is actually holding the reply up. The question is saved as its own draft version, and nothing is sent yet.</p>
+          <p>The agent edits the question and presses Escalate. The email goes to the department's mailbox first, with the ticket number in the subject, the complaint as the customer wrote it below the question, and a request to keep the ticket number in the subject of the reply. Only then does the ticket move to Escalated. If the send fails, nothing has changed and the agent can retry. Whether the agent changed the drafted question is recorded with the escalation.</p>
+<figure class="diagram">
+<div class="diagram__scroll">
+<svg viewBox="0 0 760 244" role="img" aria-label="The steps of escalating a ticket to a department">
+<defs><marker id="ah-escalate" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="dg-head" d="M0,0 L10,5 L0,10 z"/></marker></defs>
+<rect class="dg-box" x="10" y="24" width="150" height="104" rx="10"/>
+<text class="dg-t" x="85.0" y="48" text-anchor="middle">Question drafted</text>
+<text class="dg-s" x="85.0" y="68" text-anchor="middle">cheaper model, from</text>
+<text class="dg-s" x="85.0" y="84" text-anchor="middle">the masked complaint,</text>
+<text class="dg-s" x="85.0" y="100" text-anchor="middle">the draft and the</text>
+<text class="dg-s" x="85.0" y="116" text-anchor="middle">gate&#x27;s reasons</text>
+<rect class="dg-box" x="178" y="24" width="128" height="104" rx="10"/>
+<text class="dg-t" x="242.0" y="48" text-anchor="middle">Saved, not sent</text>
+<text class="dg-s" x="242.0" y="68" text-anchor="middle">as its own</text>
+<text class="dg-s" x="242.0" y="84" text-anchor="middle">draft version</text>
+<rect class="dg-box" x="324" y="24" width="128" height="104" rx="10"/>
+<text class="dg-t" x="388.0" y="48" text-anchor="middle">Agent edits</text>
+<text class="dg-s" x="388.0" y="68" text-anchor="middle">whether it changed</text>
+<text class="dg-s" x="388.0" y="84" text-anchor="middle">is recorded</text>
+<rect class="dg-box" x="470" y="24" width="128" height="104" rx="10"/>
+<text class="dg-t" x="534.0" y="48" text-anchor="middle">Email first</text>
+<text class="dg-s" x="534.0" y="68" text-anchor="middle">to the department,</text>
+<text class="dg-s" x="534.0" y="84" text-anchor="middle">ticket number in</text>
+<text class="dg-s" x="534.0" y="100" text-anchor="middle">the subject</text>
+<rect class="dg-accent" x="616" y="24" width="134" height="104" rx="10"/>
+<text class="dg-t" x="683.0" y="48" text-anchor="middle">Escalated</text>
+<text class="dg-s" x="683.0" y="68" text-anchor="middle">the ticket waits</text>
+<text class="dg-s" x="683.0" y="84" text-anchor="middle">for the answer</text>
+<path class="dg-line" d="M160,76 L176,76" marker-end="url(#ah-escalate)"/>
+<path class="dg-line" d="M306,76 L322,76" marker-end="url(#ah-escalate)"/>
+<path class="dg-line" d="M452,76 L468,76" marker-end="url(#ah-escalate)"/>
+<path class="dg-line" d="M598,76 L614,76" marker-end="url(#ah-escalate)"/>
+<rect class="dg-box dg-dash" x="446" y="170" width="176" height="62" rx="10"/>
+<text class="dg-t" x="534.0" y="194" text-anchor="middle">Email fails</text>
+<text class="dg-s" x="534.0" y="214" text-anchor="middle">nothing has changed</text>
+<path class="dg-line" d="M534,128 L534,168" marker-end="url(#ah-escalate)"/>
+</svg>
+</div>
+<figcaption>Escalating, in order. Drafting the question sends nothing, and the email goes out before anything is written, so a failed send leaves the ticket as it was.</figcaption>
+</figure>
+        </article>
+
+        <article class="note" id="review-answer">
+          <h2><a href="#review-answer">The department's answer becomes source [1]</a></h2>
+          <p>The answer comes back one of two ways. A reply to the escalation email arrives through the inbound mail flow, and it is accepted only if the ticket is escalated to the department that sent it; a department reply to a ticket that isn't waiting on it is ignored. Or the agent pastes the answer into the workbench. Either way the answer is saved, the ticket moves to Dept responded, and the ticket graph runs again.</p>
+          <p>On that run, every answer the ticket has received goes into the context ahead of everything else, newest first. The output guard counts a department's answer as authority, the same as a policy, so a remedy only the department can approve may now be offered. With an answer in hand the draft is never a holding reply, even when no policy matched.</p>
+<figure class="diagram">
+<div class="diagram__scroll">
+<svg viewBox="0 0 760 116" role="img" aria-label="The order of the numbered sources: this ticket's answers, earlier guidance, policies, past cases">
+<defs><marker id="ah-order" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="dg-head" d="M0,0 L10,5 L0,10 z"/></marker></defs>
+<rect class="dg-accent" x="10" y="10" width="176" height="96" rx="10"/>
+<text class="dg-l" x="26" y="32" text-anchor="start">FIRST</text>
+<text class="dg-t" x="26" y="54" text-anchor="start">This ticket's answers</text>
+<text class="dg-s" x="26" y="74" text-anchor="start">every answer it got,</text>
+<text class="dg-s" x="26" y="90" text-anchor="start">newest first</text>
+<rect class="dg-box" x="198" y="10" width="176" height="96" rx="10"/>
+<text class="dg-l" x="214" y="32" text-anchor="start">NEXT</text>
+<text class="dg-t" x="214" y="54" text-anchor="start">Earlier guidance</text>
+<text class="dg-s" x="214" y="74" text-anchor="start">a past case&#x27;s department</text>
+<text class="dg-s" x="214" y="90" text-anchor="start">answer, scored 0.70 or more</text>
+<rect class="dg-box" x="386" y="10" width="176" height="96" rx="10"/>
+<text class="dg-l" x="402" y="32" text-anchor="start">THEN</text>
+<text class="dg-t" x="402" y="54" text-anchor="start">Policy extracts</text>
+<text class="dg-s" x="402" y="74" text-anchor="start">up to 12, after the</text>
+<text class="dg-s" x="402" y="90" text-anchor="start">relevance gate</text>
+<rect class="dg-box" x="574" y="10" width="176" height="96" rx="10"/>
+<text class="dg-l" x="590" y="32" text-anchor="start">LAST</text>
+<text class="dg-t" x="590" y="54" text-anchor="start">Past cases</text>
+<text class="dg-s" x="590" y="74" text-anchor="start">each scored</text>
+<text class="dg-s" x="590" y="90" text-anchor="start">0.50 or more</text>
+</svg>
+</div>
+<figcaption>The order sources are numbered in, so a department's latest answer to this ticket is always [1].</figcaption>
+</figure>
+<figure class="diagram">
+<a class="graph__link" href="assets/clips/escalation.jpg" data-zoom><img class="graph__img" src="assets/clips/escalation.jpg" width="960" height="600" loading="lazy" alt="The workbench after a department answered: the ticket in Dept replied, the redrafted reply with two review reasons, the question and answer in the messages, and the department guidance cited as source 1, with an earlier case's answer offered as source 2."></a>
+<figcaption>Product Safety answered a charger complaint. The redraft cites that answer as [1]. An earlier case's answer was offered as [2] but not cited, so it adds no reason; the two shown come from the risk flag and the critical severity.</figcaption>
+</figure>
+        </article>
+
+        <article class="note" id="review-precedents">
+          <h2><a href="#review-precedents">Earlier answers as guidance</a></h2>
+          <p>Departments get asked the same question more than once. When the case search finds a past case that carries a department's answer, and the reranker scored that case 0.70 or more against the new complaint, the answer is offered as earlier department guidance: after this ticket's own answers and before the policies. With such guidance the draft is not a holding reply, and every one the draft cites adds a review reason naming the case, so the agent checks that it applies.</p>
+          <p>A set of 7 goldens tests this, one new complaint for each seed case that has a department answer, each with a different order number and wording. With precedents switched on, correctness rose from 0.60 to 0.70, and passes from 2 of 7 to 5 of 7: the drafts that cite the earlier answer offer the remedies only that answer authorises. The earlier answer was offered on all 7 and cited on 4.</p>
+          <p>Faithfulness fell from 0.97 to 0.83, and the drop is the judge's. It reads the old case's figures as claims about the new complaint, so a draft refunding two charges was marked down because the old case had three, though the two came from the new complaint. The intended case scored 0.840 to 0.961 on all 7 goldens and the best wrong case 0.441, so 0.70 sits in the gap; the scale is drawn under <a href="retrieval.html#retrieval-cases">past cases</a> in retrieval.</p>
+<figure class="diagram">
+<div class="diagram__scroll">
+<svg viewBox="0 0 760 190" role="img" aria-label="When a past case's department answer is offered as earlier guidance">
+<defs><marker id="ah-prec" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="dg-head" d="M0,0 L10,5 L0,10 z"/></marker></defs>
+<rect class="dg-box" x="10" y="30" width="106" height="56" rx="10"/>
+<text class="dg-t" x="63.0" y="54.0" text-anchor="middle">Past case</text>
+<text class="dg-s" x="63.0" y="71.0" text-anchor="middle">from the search</text>
+<rect class="dg-box" x="150" y="30" width="124" height="56" rx="10"/>
+<text class="dg-t" x="212.0" y="54.0" text-anchor="middle">Has an answer?</text>
+<text class="dg-s" x="212.0" y="71.0" text-anchor="middle">it was escalated</text>
+<rect class="dg-box" x="308" y="30" width="124" height="56" rx="10"/>
+<text class="dg-t" x="370.0" y="54.0" text-anchor="middle">Scored ≥ 0.70?</text>
+<text class="dg-s" x="370.0" y="71.0" text-anchor="middle">its rerank score</text>
+<rect class="dg-box" x="466" y="30" width="124" height="56" rx="10"/>
+<text class="dg-t" x="528.0" y="54.0" text-anchor="middle">Offered first</text>
+<text class="dg-s" x="528.0" y="71.0" text-anchor="middle">before the policies</text>
+<rect class="dg-accent" x="624" y="30" width="128" height="56" rx="10"/>
+<text class="dg-t" x="688.0" y="54.0" text-anchor="middle">Review reason</text>
+<text class="dg-s" x="688.0" y="71.0" text-anchor="middle">if the draft cites it</text>
+<path class="dg-line" d="M116,58 L148,58" marker-end="url(#ah-prec)"/>
+<path class="dg-line" d="M274,58 L306,58" marker-end="url(#ah-prec)"/>
+<path class="dg-line" d="M432,58 L464,58" marker-end="url(#ah-prec)"/>
+<path class="dg-line" d="M590,58 L622,58" marker-end="url(#ah-prec)"/>
+<text class="dg-s" x="290" y="50" text-anchor="middle">yes</text>
+<text class="dg-s" x="448" y="50" text-anchor="middle">yes</text>
+<path class="dg-line" d="M212,86 L212,128" marker-end="url(#ah-prec)"/>
+<text class="dg-s" x="220" y="112" text-anchor="start">no</text>
+<path class="dg-line" d="M370,86 L370,128" marker-end="url(#ah-prec)"/>
+<text class="dg-s" x="378" y="112" text-anchor="start">no</text>
+<rect class="dg-box dg-dash" x="150" y="130" width="282" height="50" rx="10"/>
+<text class="dg-t" x="291.0" y="151.0" text-anchor="middle">Stays an ordinary past case</text>
+<text class="dg-s" x="291.0" y="168.0" text-anchor="middle">never enough on its own to back a remedy</text>
+</svg>
+</div>
+<figcaption>The score is the one the case search already computed, so this costs no extra call.</figcaption>
+</figure>
+        </article>
+
+        <article class="note" id="review-record">
+          <h2><a href="#review-record">Everything on record</a></h2>
+          <p>Every step leaves an event in an append-only log: received, classified, drafted, gated, escalated, answered, sent, resolved, and any failure in between. Each event names who acted, an agent or the system, and keeps what it needs to be read later: the classifier's candidates with its model and prompt version, the gate's reasons, the question and the mailbox it went to, the draft version that was sent. Every draft stores its model, prompt version and LangSmith trace, which is what the AI drafting policy's traceability rule asks for.</p>
+          <p>A resolved ticket reopens when the customer replies to it. It goes back to Needs review with the reason "Customer replied after resolution.", and its resolution path and time are cleared so the dashboard stops counting it as resolved. Nothing is redrafted: the agent reads the reply and decides. A reply on an open ticket is only recorded.</p>
+          <p>The text an agent sent, as they left it, is what the daily job later turns into a past case. The admin view shows each draft's feedback, but nothing yet totals edit and rejection rates over time, which the policy's rule on watching for drift asks for.</p>
+<figure class="diagram">
+<div class="diagram__scroll">
+<svg viewBox="0 0 760 166" role="img" aria-label="The events an escalated ticket leaves in its audit log">
+<defs><marker id="ah-log" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="dg-head" d="M0,0 L10,5 L0,10 z"/></marker></defs>
+<circle class="dg-fill" cx="16" cy="16" r="5"/>
+<text class="dg-s" x="27" y="20" text-anchor="start">an agent</text>
+<circle class="dg-box" cx="96" cy="16" r="5"/>
+<text class="dg-s" x="107" y="20" text-anchor="start">the system</text>
+<path class="dg-line" d="M24,104 L736,104"/>
+<path class="dg-line" d="M40.0,96 L40.0,104"/>
+<circle class="dg-box" cx="40.0" cy="104" r="6"/>
+<text class="dg-m" x="40.0" y="64" text-anchor="middle">Received</text>
+<text class="dg-s" x="40.0" y="80" text-anchor="middle">public form</text>
+<path class="dg-line" d="M107.5,104 L107.5,112"/>
+<circle class="dg-box" cx="107.5" cy="104" r="6"/>
+<text class="dg-m" x="107.5" y="134" text-anchor="middle">Classified</text>
+<text class="dg-s" x="107.5" y="150" text-anchor="middle">model, prompt</text>
+<path class="dg-line" d="M175.0,96 L175.0,104"/>
+<circle class="dg-box" cx="175.0" cy="104" r="6"/>
+<text class="dg-m" x="175.0" y="64" text-anchor="middle">Drafted v1</text>
+<text class="dg-s" x="175.0" y="80" text-anchor="middle">risk: safety</text>
+<path class="dg-line" d="M242.5,104 L242.5,112"/>
+<circle class="dg-box" cx="242.5" cy="104" r="6"/>
+<text class="dg-m" x="242.5" y="134" text-anchor="middle">Gated</text>
+<text class="dg-s" x="242.5" y="150" text-anchor="middle">needs review</text>
+<path class="dg-line" d="M310.0,96 L310.0,104"/>
+<circle class="dg-fill" cx="310.0" cy="104" r="6"/>
+<text class="dg-m" x="310.0" y="64" text-anchor="middle">Escalated</text>
+<text class="dg-s" x="310.0" y="80" text-anchor="middle">question emailed</text>
+<path class="dg-line" d="M377.5,104 L377.5,112"/>
+<circle class="dg-box" cx="377.5" cy="104" r="6"/>
+<text class="dg-m" x="377.5" y="134" text-anchor="middle">Answered</text>
+<text class="dg-s" x="377.5" y="150" text-anchor="middle">by email</text>
+<path class="dg-line" d="M445.0,96 L445.0,104"/>
+<circle class="dg-box" cx="445.0" cy="104" r="6"/>
+<text class="dg-m" x="445.0" y="64" text-anchor="middle">Drafted v2</text>
+<text class="dg-s" x="445.0" y="80" text-anchor="middle">cites the answer</text>
+<path class="dg-line" d="M512.5,104 L512.5,112"/>
+<circle class="dg-box" cx="512.5" cy="104" r="6"/>
+<text class="dg-m" x="512.5" y="134" text-anchor="middle">Gated</text>
+<text class="dg-s" x="512.5" y="150" text-anchor="middle">reasons kept</text>
+<path class="dg-line" d="M580.0,96 L580.0,104"/>
+<circle class="dg-fill" cx="580.0" cy="104" r="6"/>
+<text class="dg-m" x="580.0" y="64" text-anchor="middle">Sent</text>
+<text class="dg-s" x="580.0" y="80" text-anchor="middle">edited</text>
+<path class="dg-line" d="M647.5,104 L647.5,112"/>
+<circle class="dg-fill" cx="647.5" cy="104" r="6"/>
+<text class="dg-m" x="647.5" y="134" text-anchor="middle">Resolved</text>
+<text class="dg-s" x="647.5" y="150" text-anchor="middle">path: escalated</text>
+<path class="dg-line" d="M715.0,96 L715.0,104"/>
+<circle class="dg-box" cx="715.0" cy="104" r="6"/>
+<text class="dg-m" x="715.0" y="64" text-anchor="middle">Case minted</text>
+<text class="dg-s" x="715.0" y="80" text-anchor="middle">the next day</text>
+</svg>
+</div>
+<figcaption>The trail of an escalated ticket, one event per step. Each event names who acted and carries what is needed to read it later. The log is append-only: nothing updates or deletes an event.</figcaption>
+</figure>
+        </article>
+
+      <nav class="area__pager" aria-label="Pages">
+        <a href="safety.html">← Safety</a>
+        <a href="channels.html">Next: Channels →</a>
+      </nav>
+    </main>
+  </div>
+
+  <footer class="footer">
+    <p>Resolvr · built by Abhimanyu Dasarwar</p>
+  </footer>
+
+  <script type="module" src="zoom.js"></script>
+  <script type="module" src="engineering.js"></script>
+</body>
+</html>

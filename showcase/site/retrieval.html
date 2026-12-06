@@ -1,0 +1,444 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Retrieval — Resolvr engineering notes</title>
+  <meta name="description" content="How Resolvr's retrieval works, note by note.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,500;9..144,600&family=Inter:wght@400;500;600&display=swap">
+  <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+
+  <header class="topbar">
+    <nav class="topbar__inner" aria-label="Site">
+      <a class="brand" href="index.html">Resolvr</a>
+      <ul class="topbar__links">
+        <li><a href="index.html">Project page</a></li>
+        <li><a href="engineering.html">Engineering notes</a></li>
+        <li><a href="issues.html">Issues and fixes</a></li>
+        <li><a href="https://github.com/Abhimanyu9539/complaint-management-system">GitHub</a></li>
+      </ul>
+    </nav>
+  </header>
+
+  <div class="notes">
+    <aside class="notes__side">
+      <details class="notes__toc" open>
+      <summary class="notes__navtitle">Contents</summary>
+      <nav class="notes__nav" aria-label="Engineering notes">
+        <ol class="notes__areas">
+          <li><a class="notes__area" href="engineering.html">Overview</a></li>
+          <li><a class="notes__area" href="ingestion.html">Ingestion</a></li>
+          <li>
+            <a class="notes__area" href="retrieval.html" aria-current="page">Retrieval</a>
+            <ol class="notes__entries">
+              <li><a href="#retrieval-analyze">Rewriting into policy language</a></li>
+              <li><a href="#retrieval-hybrid">Hybrid search in parallel</a></li>
+              <li><a href="#retrieval-rerank">Merge, then one rerank</a></li>
+              <li><a href="#retrieval-gate">The relevance gate</a></li>
+              <li><a href="#retrieval-cases">Past cases</a></li>
+              <li><a href="#retrieval-context">One numbered context</a></li>
+              <li><a href="#retrieval-lookup">Knowledge lookups</a></li>
+              <li><a href="#retrieval-evals">Settings chosen on eval runs</a></li>
+            </ol>
+          </li>
+          <li><a class="notes__area" href="orchestration.html">Orchestration</a></li>
+          <li><a class="notes__area" href="safety.html">Safety</a></li>
+          <li><a class="notes__area" href="review.html">Review and escalation</a></li>
+          <li><a class="notes__area" href="channels.html">Channels</a></li>
+          <li><a class="notes__area" href="flywheel.html">Data flywheel</a></li>
+          <li><a class="notes__area" href="evals.html">Evals</a></li>
+          <li><a class="notes__area" href="operations.html">Operations</a></li>
+        </ol>
+        <a class="notes__out" href="issues.html">Issues and fixes →</a>
+      </nav>
+      </details>
+    </aside>
+
+    <main id="main" class="notes__main">
+      <header class="notes__head">
+        <p class="notes__kicker">Engineering notes · Area 2</p>
+        <h1>Retrieval</h1>
+        <p class="section__lede">Retrieval decides what the drafter gets to read. The policy corpus is searched with the customer's words and a few policy-worded rewrites, and the case corpus with the customer's words alone. Each side is reranked against what the customer actually wrote, held to a relevance threshold, and packed into one numbered context. If nothing clears the threshold, there is no draft.</p>
+      </header>
+
+<figure class="diagram">
+<div class="diagram__scroll">
+<svg viewBox="0 0 760 360" role="img" aria-label="The retrieval path for one complaint">
+<defs><marker id="ah-retrieval" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="dg-head" d="M0,0 L10,5 L0,10 z"/></marker></defs>
+<text class="dg-l" x="10" y="16" text-anchor="start">POLICIES</text>
+<rect class="dg-box" x="10" y="72" width="110" height="56" rx="10"/>
+<text class="dg-t" x="65.0" y="96.0" text-anchor="middle">Complaint</text>
+<text class="dg-s" x="65.0" y="113.0" text-anchor="middle">customer's words</text>
+<rect class="dg-box" x="140" y="72" width="120" height="56" rx="10"/>
+<text class="dg-t" x="200.0" y="96.0" text-anchor="middle">Analyze query</text>
+<text class="dg-s" x="200.0" y="113.0" text-anchor="middle">one model call</text>
+<text class="dg-l" x="355" y="32" text-anchor="middle">SEARCHED IN PARALLEL</text>
+<rect class="dg-box" x="290" y="40" width="130" height="28" rx="8"/>
+<text class="dg-m" x="355" y="58.5" text-anchor="middle">Original wording</text>
+<rect class="dg-box" x="290" y="74" width="130" height="28" rx="8"/>
+<text class="dg-m" x="355" y="92.5" text-anchor="middle">Rewrite 1</text>
+<rect class="dg-box" x="290" y="108" width="130" height="28" rx="8"/>
+<text class="dg-m" x="355" y="126.5" text-anchor="middle">Rewrite 2</text>
+<rect class="dg-box" x="290" y="142" width="130" height="28" rx="8"/>
+<text class="dg-m" x="355" y="160.5" text-anchor="middle">Rewrite 3, if any</text>
+<path class="dg-line" d="M260,100 C274,100 274,54 288,54" marker-end="url(#ah-retrieval)"/>
+<path class="dg-line" d="M260,100 C274,100 274,88 288,88" marker-end="url(#ah-retrieval)"/>
+<path class="dg-line" d="M260,100 C274,100 274,122 288,122" marker-end="url(#ah-retrieval)"/>
+<path class="dg-line" d="M260,100 C274,100 274,156 288,156" marker-end="url(#ah-retrieval)"/>
+<path class="dg-line" d="M420,54 C434,54 434,100 448,100" marker-end="url(#ah-retrieval)"/>
+<path class="dg-line" d="M420,88 C434,88 434,100 448,100" marker-end="url(#ah-retrieval)"/>
+<path class="dg-line" d="M420,122 C434,122 434,100 448,100" marker-end="url(#ah-retrieval)"/>
+<path class="dg-line" d="M420,156 C434,156 434,100 448,100" marker-end="url(#ah-retrieval)"/>
+<text class="dg-s" x="355" y="188" text-anchor="middle">dense + BM25, top 20 each</text>
+<rect class="dg-box" x="450" y="72" width="118" height="56" rx="10"/>
+<text class="dg-t" x="509.0" y="96.0" text-anchor="middle">Merge</text>
+<text class="dg-s" x="509.0" y="113.0" text-anchor="middle">~45 unique chunks</text>
+<rect class="dg-box" x="598" y="72" width="152" height="56" rx="10"/>
+<text class="dg-t" x="674.0" y="96.0" text-anchor="middle">Rerank once</text>
+<text class="dg-s" x="674.0" y="113.0" text-anchor="middle">vs original wording</text>
+<path class="dg-line" d="M568,100 L596,100" marker-end="url(#ah-retrieval)"/>
+<path class="dg-line" d="M674,128 L674,203" marker-end="url(#ah-retrieval)"/>
+<text class="dg-s" x="684" y="170" text-anchor="start">keep 12</text>
+<polygon class="dg-box" points="614,245 674,205 734,245 674,285"/>
+<text class="dg-t" x="674" y="241" text-anchor="middle">Best score</text>
+<text class="dg-t" x="674" y="257" text-anchor="middle">0.50 or more?</text>
+<path class="dg-line" d="M674,285 L674,303" marker-end="url(#ah-retrieval)"/>
+<text class="dg-s" x="684" y="298" text-anchor="start">no</text>
+<rect class="dg-box dg-dash" x="614" y="305" width="120" height="48" rx="10"/>
+<text class="dg-t" x="674.0" y="325.0" text-anchor="middle">No match</text>
+<text class="dg-s" x="674.0" y="342.0" text-anchor="middle">no draft</text>
+<path class="dg-line" d="M614,245 L584,245" marker-end="url(#ah-retrieval)"/>
+<text class="dg-s" x="599" y="237" text-anchor="middle">yes</text>
+<rect class="dg-accent" x="432" y="217" width="150" height="56" rx="10"/>
+<text class="dg-t" x="507.0" y="241.0" text-anchor="middle">Context</text>
+<text class="dg-s" x="507.0" y="258.0" text-anchor="middle">numbered, 4,000 tokens</text>
+<text class="dg-l" x="10" y="222" text-anchor="start">CASES</text>
+<path class="dg-line" d="M65,128 L65,230" marker-end="url(#ah-retrieval)"/>
+<rect class="dg-box" x="10" y="232" width="120" height="56" rx="10"/>
+<text class="dg-t" x="70.0" y="256.0" text-anchor="middle">Case search</text>
+<text class="dg-s" x="70.0" y="273.0" text-anchor="middle">hybrid, pool of 20</text>
+<rect class="dg-box" x="150" y="232" width="120" height="56" rx="10"/>
+<text class="dg-t" x="210.0" y="256.0" text-anchor="middle">Rerank</text>
+<text class="dg-s" x="210.0" y="273.0" text-anchor="middle">vs original wording</text>
+<rect class="dg-box" x="290" y="232" width="124" height="56" rx="10"/>
+<text class="dg-t" x="352.0" y="256.0" text-anchor="middle">Keep top 4</text>
+<text class="dg-s" x="352.0" y="273.0" text-anchor="middle">each 0.50 or more</text>
+<path class="dg-line" d="M130,260 L148,260" marker-end="url(#ah-retrieval)"/>
+<path class="dg-line" d="M270,260 L288,260" marker-end="url(#ah-retrieval)"/>
+<path class="dg-line" d="M414,260 L430,260" marker-end="url(#ah-retrieval)"/>
+</svg>
+</div>
+<figcaption>Policies are searched with the customer's words and the rewrites; cases with the customer's words alone. Both are reranked against what the customer wrote.</figcaption>
+</figure>
+
+        <article class="note" id="retrieval-analyze">
+          <h2><a href="#retrieval-analyze">Rewriting a complaint into policy language</a></h2>
+          <p>Customers and policies don't use the same words. A customer writes "my vacuum won't charge"; the warranty policy talks about manufacturing defects and coverage from the date of purchase. So before any search, one model call reads the message and writes 2 or 3 retrieval queries in the language a policy document would use, one for each distinct facet the complaint raises: eligibility and coverage, remedy, procedure and proof, timelines, and exceptions or hand-offs. Each query has to cover a different section, because two phrasings of one facet would waste a search.</p>
+<figure class="diagram">
+<div class="diagram__scroll">
+<svg viewBox="0 0 760 172" role="img" aria-label="A complaint rewritten into two policy-worded queries">
+<defs><marker id="ah-rewrite" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="dg-head" d="M0,0 L10,5 L0,10 z"/></marker></defs>
+<rect class="dg-box" x="10" y="40" width="300" height="94" rx="10"/>
+<text class="dg-l" x="24" y="62" text-anchor="start">THE CUSTOMER WRITES</text>
+<text class="dg-m" x="24" y="86" text-anchor="start">My X200 stopped charging after 3 months,</text>
+<text class="dg-m" x="24" y="104" text-anchor="start">bought with the 12-month warranty —</text>
+<text class="dg-m" x="24" y="122" text-anchor="start">how do I get it replaced?</text>
+<path class="dg-line" d="M310,87 C334,87 334,53 358,53" marker-end="url(#ah-rewrite)"/>
+<path class="dg-line" d="M310,87 C334,87 334,129 358,129" marker-end="url(#ah-rewrite)"/>
+<rect class="dg-accent" x="360" y="20" width="390" height="66" rx="10"/>
+<text class="dg-l" x="376" y="40" text-anchor="start">FACET: ELIGIBILITY AND COVERAGE</text>
+<text class="dg-m" x="376" y="60" text-anchor="start">limited warranty coverage period defect</text>
+<text class="dg-m" x="376" y="77" text-anchor="start">eligibility from date of purchase</text>
+<rect class="dg-accent" x="360" y="96" width="390" height="66" rx="10"/>
+<text class="dg-l" x="376" y="116" text-anchor="start">FACET: REMEDY AND ENTITLEMENT</text>
+<text class="dg-m" x="376" y="136" text-anchor="start">replacement versus repair remedy for</text>
+<text class="dg-m" x="376" y="153" text-anchor="start">defective component under warranty</text>
+</svg>
+</div>
+<figcaption>One query per facet, in the policy's own vocabulary. The customer's wording is searched as well.</figcaption>
+</figure>
+          <p>The same call does three more jobs. It sorts the message into a complaint, a knowledge lookup from the agent, or small talk, and for a lookup it says whether to search policies, cases or both. It flags legal, safety, recall, vulnerable-customer and above-authority risks, which travel on to the drafter and to review. And on a follow-up turn it first rewrites the message into a standalone question. The customer's own wording is always kept as the first query, because a rewrite can drift from what was actually asked.</p>
+          <p>On the 30 policy goldens, searching with the rewrites lifted recall a little: with 10 chunks kept, 0.825 to 0.865 over four runs on the original wording alone, against 0.861 and 0.895 over two runs with the rewrites.</p>
+        </article>
+
+        <article class="note" id="retrieval-hybrid">
+          <h2><a href="#retrieval-hybrid">Hybrid search, every query in parallel</a></h2>
+          <p>Each query runs as a hybrid search over the policy collection. Qdrant scores the dense vector and the BM25 vector separately and fuses the two rankings with reciprocal rank fusion, on the server, in one call. Each search returns its top 20 chunks, filtered inside Qdrant to published policies, and the 3 or 4 searches run at the same time rather than one after another.</p>
+<figure class="diagram">
+<div class="diagram__scroll">
+<svg viewBox="0 0 760 240" role="img" aria-label="One query searched with a dense and a BM25 vector, fused in Qdrant">
+<defs><marker id="ah-hybrid" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="dg-head" d="M0,0 L10,5 L0,10 z"/></marker></defs>
+<text class="dg-l" x="350" y="16" text-anchor="start">QDRANT, ONE CALL</text>
+<rect class="dg-store dg-dash" x="350" y="24" width="262" height="206" rx="12"/>
+<rect class="dg-box" x="10" y="99" width="140" height="56" rx="10"/>
+<text class="dg-t" x="80.0" y="123.0" text-anchor="middle">Query</text>
+<text class="dg-s" x="80.0" y="140.0" text-anchor="middle">wording or rewrite</text>
+<rect class="dg-box" x="178" y="47" width="140" height="56" rx="10"/>
+<text class="dg-t" x="248.0" y="71.0" text-anchor="middle">Dense vector</text>
+<text class="dg-s" x="248.0" y="88.0" text-anchor="middle">meaning, via API</text>
+<rect class="dg-box" x="178" y="151" width="140" height="56" rx="10"/>
+<text class="dg-t" x="248.0" y="175.0" text-anchor="middle">BM25 vector</text>
+<text class="dg-s" x="248.0" y="192.0" text-anchor="middle">exact terms, local</text>
+<rect class="dg-box" x="364" y="53" width="110" height="44" rx="10"/>
+<text class="dg-t" x="419.0" y="79.5" text-anchor="middle">Dense ranking</text>
+<rect class="dg-box" x="364" y="157" width="110" height="44" rx="10"/>
+<text class="dg-t" x="419.0" y="183.5" text-anchor="middle">BM25 ranking</text>
+<rect class="dg-box" x="500" y="99" width="98" height="56" rx="10"/>
+<text class="dg-t" x="549.0" y="123.0" text-anchor="middle">RRF fusion</text>
+<text class="dg-s" x="549.0" y="140.0" text-anchor="middle">by rank</text>
+<rect class="dg-accent" x="642" y="99" width="108" height="56" rx="10"/>
+<text class="dg-t" x="696.0" y="123.0" text-anchor="middle">Top 20</text>
+<text class="dg-s" x="696.0" y="140.0" text-anchor="middle">published only</text>
+<path class="dg-line" d="M150,127 C164,127 164,75 176,75" marker-end="url(#ah-hybrid)"/>
+<path class="dg-line" d="M150,127 C164,127 164,179 176,179" marker-end="url(#ah-hybrid)"/>
+<path class="dg-line" d="M318,75 L362,75" marker-end="url(#ah-hybrid)"/>
+<path class="dg-line" d="M318,179 L362,179" marker-end="url(#ah-hybrid)"/>
+<path class="dg-line" d="M474,75 C488,75 488,127 498,127" marker-end="url(#ah-hybrid)"/>
+<path class="dg-line" d="M474,179 C488,179 488,127 498,127" marker-end="url(#ah-hybrid)"/>
+<path class="dg-line" d="M598,127 L640,127" marker-end="url(#ah-hybrid)"/>
+</svg>
+</div>
+<figcaption>Each of the 3 or 4 queries runs this at the same time. The BM25 vector is computed locally, so only the dense vector costs an API call.</figcaption>
+</figure>
+
+          <p>The dense vector matches meaning. BM25 matches exact terms such as order numbers, error codes and model names, which embeddings tend to blur, and it runs locally, so the second vector costs no API call. On the 30 policy goldens, hybrid and dense alone scored about the same, before and after reranking; hybrid is there for the exact identifiers that real complaints carry. Fused scores sit on their own scale, comparable to neither cosine nor BM25, so nothing downstream sets a threshold on them.</p>
+        </article>
+
+        <article class="note" id="retrieval-rerank">
+          <h2><a href="#retrieval-rerank">Merge, then one rerank against the customer's words</a></h2>
+          <p>The per-query results are merged into one list, and a chunk found by two queries counts once, at its best score. A typical complaint gives about 45 unique chunks. One rerank call then orders the whole union by relevance to the customer's original wording and keeps the top 12. The reranker is Voyage's rerank-2.5-lite, called through OpenRouter.</p>
+<figure class="diagram">
+<div class="diagram__scroll">
+<svg viewBox="0 0 760 180" role="img" aria-label="Chunks at each step: up to 80 found, about 45 after the merge, 12 after the rerank">
+<defs><marker id="ah-funnel" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="dg-head" d="M0,0 L10,5 L0,10 z"/></marker></defs>
+<text class="dg-t" x="10" y="32" text-anchor="start">Up to 4 searches</text>
+<text class="dg-s" x="10" y="48" text-anchor="start">top 20 each, repeats included</text>
+<rect class="dg-bar" x="250" y="20" width="416" height="30" rx="4"/>
+<text class="dg-m" x="676.0" y="40" text-anchor="start">up to 80</text>
+<text class="dg-t" x="10" y="92" text-anchor="start">After the merge</text>
+<text class="dg-s" x="10" y="108" text-anchor="start">a repeat counts once</text>
+<rect class="dg-bar" x="250" y="80" width="234" height="30" rx="4"/>
+<text class="dg-m" x="494.0" y="100" text-anchor="start">about 45</text>
+<text class="dg-t" x="10" y="152" text-anchor="start">After one rerank</text>
+<text class="dg-s" x="10" y="168" text-anchor="start">scored against the customer's words</text>
+<rect class="dg-accent" x="250" y="140" width="62" height="30" rx="4"/>
+<text class="dg-m" x="322.4" y="160" text-anchor="start">12 kept, about 2,400 tokens</text>
+</svg>
+</div>
+<figcaption>A typical complaint, to scale. The searches overlap, so the merge removes repeats before the single rerank call.</figcaption>
+</figure>
+
+          <p>Reranking the union once, rather than each query's results separately, is a single call, and it ranks everything against what the customer asked rather than against a rewrite. If the rerank fails, the turn stops instead of quietly falling back to the search order, because a silent fallback would still look like a working reranker in the evals.</p>
+          <p>Keeping 12 is a trade between recall and context size: recall climbs with every chunk kept (see the sweep under <a href="#retrieval-evals">settings chosen on eval runs</a>), and 12 policy chunks measure about 2,400 tokens.</p>
+        </article>
+
+        <article class="note" id="retrieval-gate">
+          <h2><a href="#retrieval-gate">The relevance gate: no match, no draft</a></h2>
+          <p>If even the best reranked policy chunk scores under 0.50, retrieval returns nothing, and the complaint ends at <em>no match</em> instead of a draft built from loosely related clauses. The agent gets a no-match message rather than a confident answer that rests on the wrong policy.</p>
+          <p>The gate reads the best score only. Reranker scores are compressed: most chunks that genuinely support a relevant complaint score around 0.40 to 0.55, so cutting chunk by chunk would strip out the context a draft needs. It also reads reranked scores only, which share one scale.</p>
+          <p>The 0.50 was set from the 30 policy goldens. The lowest best score among them was 0.539, and clearly off-topic complaints topped out at 0.47 to 0.50. The margin is thin, so every turn logs its best score next to the gate.</p>
+        
+<figure class="diagram">
+<div class="diagram__scroll">
+<svg viewBox="0 0 760 166" role="img" aria-label="The 0.50 gate between off-topic complaints and the lowest real best score">
+<defs><marker id="ah-gate" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="dg-head" d="M0,0 L10,5 L0,10 z"/></marker></defs>
+<path class="dg-line" d="M60,110 L700,110"/>
+<path class="dg-line" d="M60.0,106 L60.0,114"/>
+<text class="dg-s" x="60.0" y="130" text-anchor="middle">0.40</text>
+<path class="dg-line" d="M220.0,106 L220.0,114"/>
+<text class="dg-s" x="220.0" y="130" text-anchor="middle">0.45</text>
+<path class="dg-line" d="M380.0,106 L380.0,114"/>
+<text class="dg-s" x="380.0" y="130" text-anchor="middle">0.50</text>
+<path class="dg-line" d="M540.0,106 L540.0,114"/>
+<text class="dg-s" x="540.0" y="130" text-anchor="middle">0.55</text>
+<path class="dg-line" d="M700.0,106 L700.0,114"/>
+<text class="dg-s" x="700.0" y="130" text-anchor="middle">0.60</text>
+<rect class="dg-store" x="284.0" y="102" width="96.0" height="16" rx="4"/>
+<text class="dg-s" x="374.0" y="90" text-anchor="end">off-topic complaints: 0.47 to 0.50</text>
+<path class="dg-line dg-dash" d="M380.0,34 L380.0,110"/>
+<text class="dg-t" x="380.0" y="24" text-anchor="middle">Gate: best score 0.50</text>
+<circle class="dg-accent" cx="504.8" cy="110" r="6"/>
+<text class="dg-m" x="504.8" y="74" text-anchor="middle">0.539</text>
+<text class="dg-s" x="504.8" y="90" text-anchor="middle">lowest best score of the 30 goldens</text>
+<text class="dg-l" x="220.0" y="156" text-anchor="middle">NO MATCH, NO DRAFT</text>
+<text class="dg-l" x="540.0" y="156" text-anchor="middle">DRAFT</text>
+</svg>
+</div>
+<figcaption>Best reranked policy score per complaint. The margin is thin, which is why every turn logs its best score.</figcaption>
+</figure>
+</article>
+
+        <article class="note" id="retrieval-cases">
+          <h2><a href="#retrieval-cases">Past cases, searched with the customer's own words</a></h2>
+          <p>Past cases are stored as complaint text, so they are searched with the customer's original wording, not the policy-worded rewrites. The case search runs in parallel with the policy search, and a join step waits for both before anything is drafted.</p>
+          <p>It draws a wider pool of 20 cases by hybrid search, reranks them against the complaint, keeps the top 4, and then drops any case scoring under 0.50. Unlike the policy gate, this floor applies to every case, so an unrelated case can't ride along with a strong one. The floor comes from the precedents eval, where the best wrong case scored 0.44 and the intended ones 0.84 or more. A stricter 0.70 decides when a past case's department answer may be cited as guidance; that belongs to review and escalation.</p>
+        
+<figure class="diagram">
+<div class="diagram__scroll">
+<svg viewBox="0 0 760 166" role="img" aria-label="Past-case scores: the 0.50 floor, the 0.70 guidance threshold and the precedents eval">
+<defs><marker id="ah-cases" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="dg-head" d="M0,0 L10,5 L0,10 z"/></marker></defs>
+<path class="dg-line" d="M60,110 L700,110"/>
+<path class="dg-line" d="M60.0,106 L60.0,114"/>
+<text class="dg-s" x="60.0" y="130" text-anchor="middle">0.40</text>
+<path class="dg-line" d="M188.0,106 L188.0,114"/>
+<text class="dg-s" x="188.0" y="130" text-anchor="middle">0.50</text>
+<path class="dg-line" d="M316.0,106 L316.0,114"/>
+<text class="dg-s" x="316.0" y="130" text-anchor="middle">0.60</text>
+<path class="dg-line" d="M444.0,106 L444.0,114"/>
+<text class="dg-s" x="444.0" y="130" text-anchor="middle">0.70</text>
+<path class="dg-line" d="M572.0,106 L572.0,114"/>
+<text class="dg-s" x="572.0" y="130" text-anchor="middle">0.80</text>
+<path class="dg-line" d="M700.0,106 L700.0,114"/>
+<text class="dg-s" x="700.0" y="130" text-anchor="middle">0.90</text>
+<path class="dg-line dg-dash" d="M187.99999999999997,50 L187.99999999999997,110"/>
+<text class="dg-t" x="187.99999999999997" y="24" text-anchor="middle">Floor: 0.50</text>
+<text class="dg-s" x="187.99999999999997" y="41" text-anchor="middle">every case must clear it</text>
+<path class="dg-line dg-dash" d="M443.9999999999999,50 L443.9999999999999,110"/>
+<text class="dg-t" x="443.9999999999999" y="24" text-anchor="middle">Guidance: 0.70</text>
+<text class="dg-s" x="443.9999999999999" y="41" text-anchor="middle">its department answer may be cited</text>
+<circle class="dg-box" cx="111.2" cy="110" r="6"/>
+<text class="dg-s" x="111.2" y="92" text-anchor="middle">best wrong case: 0.44</text>
+<rect class="dg-accent" x="623.2" y="102" width="76.8" height="16" rx="4"/>
+<text class="dg-s" x="661.5999999999999" y="90" text-anchor="middle">intended cases: 0.84 or more</text>
+<text class="dg-l" x="123.99999999999999" y="156" text-anchor="middle">DROPPED</text>
+<text class="dg-l" x="315.99999999999994" y="156" text-anchor="middle">KEPT</text>
+<text class="dg-l" x="572.0" y="156" text-anchor="middle">KEPT, CITABLE AS GUIDANCE</text>
+</svg>
+</div>
+<figcaption>Reranked case scores from the precedents eval. The floor applies to every case, so a weak case can't ride along with a strong one.</figcaption>
+</figure>
+</article>
+
+        <article class="note" id="retrieval-context">
+          <h2><a href="#retrieval-context">One numbered context, and only the citations used</a></h2>
+          <p>The kept chunks become one context block. Each chunk is numbered, [1], [2] and so on, with its document title: policies first, then cases, on one sequence, so a draft's [13] can only mean one thing. The reranker's scores are left out, because the drafting model can't calibrate them, and showing it a number invites reasoning about confidence it has no basis for.</p>
+<figure class="diagram">
+<div class="diagram__scroll">
+<svg viewBox="0 0 760 205" role="img" aria-label="How the context is numbered and which citations reach the agent">
+<defs><marker id="ah-context" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="dg-head" d="M0,0 L10,5 L0,10 z"/></marker></defs>
+<rect class="dg-box" x="10" y="20" width="300" height="172" rx="10"/>
+<text class="dg-l" x="24" y="42" text-anchor="start">CONTEXT: ONE NUMBER SEQUENCE</text>
+<text class="dg-m" x="24" y="64" text-anchor="start">[1] policy clause, with breadcrumb</text>
+<text class="dg-m" x="24" y="84" text-anchor="start">[2] policy clause</text>
+<text class="dg-m" x="24" y="104" text-anchor="start">…</text>
+<text class="dg-m" x="24" y="124" text-anchor="start">[12] policy clause</text>
+<text class="dg-m" x="24" y="148" text-anchor="start">[13] past case</text>
+<text class="dg-m" x="24" y="168" text-anchor="start">[14] past case</text>
+<path class="dg-line dg-dash" d="M24,134 L296,134"/>
+<path class="dg-line" d="M310,106 L348,106" marker-end="url(#ah-context)"/>
+<rect class="dg-box" x="350" y="40" width="210" height="132" rx="10"/>
+<text class="dg-l" x="364" y="62" text-anchor="start">DRAFT</text>
+<text class="dg-m" x="364" y="88" text-anchor="start">…covered by the warranty [2],</text>
+<text class="dg-m" x="364" y="108" text-anchor="start">so a replacement applies [5].</text>
+<text class="dg-m" x="364" y="128" text-anchor="start">A similar case was resolved</text>
+<text class="dg-m" x="364" y="148" text-anchor="start">the same way [13].</text>
+<path class="dg-line" d="M560,106 L588,106" marker-end="url(#ah-context)"/>
+<rect class="dg-accent" x="590" y="40" width="160" height="132" rx="10"/>
+<text class="dg-l" x="604" y="62" text-anchor="start">SOURCES SHOWN</text>
+<text class="dg-m" x="604" y="88" text-anchor="start">[2] policy clause</text>
+<text class="dg-m" x="604" y="108" text-anchor="start">[5] policy clause</text>
+<text class="dg-m" x="604" y="128" text-anchor="start">[13] past case</text>
+</svg>
+</div>
+<figcaption>Policies first, then cases, on one number sequence. Only what the draft cites goes back, with its number unchanged.</figcaption>
+</figure>
+          <p>The block has a 4,000-token budget, which works as a guard rather than a shaper, since 12 policy chunks measure about 2,400 tokens. When a chunk would overflow it, the builder stops before that chunk rather than cutting it in half: the missing half of a clause is usually where the exception lives.</p>
+          <p>After drafting, only the sources the draft actually cites go back to the agent, with their numbers unchanged, so [5] in the text still points at source 5. Each citation carries its breadcrumb and the first 300 characters of its chunk. A draft that cites nothing, or cites a number it was never given, is logged as a warning: the cheapest groundedness signal there is, with no extra model call.</p>
+        </article>
+
+        <article class="note" id="retrieval-lookup">
+          <h2><a href="#retrieval-lookup">Knowledge lookups from the agent</a></h2>
+          <p>Agents also ask the system questions directly, about a policy or about past cases, rather than pasting in a complaint. These go down a lookup lane that reuses the same search. The analysis step says whether to search policies, cases or both. Policies go through the same rewrites, merge, rerank and best-score gate. Cases keep up to 8 rather than 4, because a lookup may ask for a list, and use a best-score gate of 0.50 instead of a floor on each case; that threshold hasn't been measured yet.</p>
+        
+<figure class="diagram">
+<div class="diagram__scroll">
+<svg viewBox="0 0 760 210" role="img" aria-label="A lookup searched in policies, cases or both">
+<defs><marker id="ah-lookup" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="dg-head" d="M0,0 L10,5 L0,10 z"/></marker></defs>
+<rect class="dg-box" x="10" y="77" width="140" height="56" rx="10"/>
+<text class="dg-t" x="80.0" y="101.0" text-anchor="middle">Agent's question</text>
+<text class="dg-s" x="80.0" y="118.0" text-anchor="middle">not a complaint</text>
+<rect class="dg-box" x="185" y="77" width="140" height="56" rx="10"/>
+<text class="dg-t" x="255.0" y="101.0" text-anchor="middle">Analyze query</text>
+<text class="dg-s" x="255.0" y="118.0" text-anchor="middle">picks the corpus</text>
+<rect class="dg-box" x="365" y="20" width="200" height="56" rx="10"/>
+<text class="dg-t" x="465.0" y="44.0" text-anchor="middle">Policies</text>
+<text class="dg-s" x="465.0" y="61.0" text-anchor="middle">rewrites, merge, one rerank</text>
+<rect class="dg-box" x="365" y="134" width="200" height="56" rx="10"/>
+<text class="dg-t" x="465.0" y="158.0" text-anchor="middle">Cases</text>
+<text class="dg-s" x="465.0" y="175.0" text-anchor="middle">one rerank, keep up to 8</text>
+<rect class="dg-accent" x="600" y="20" width="150" height="56" rx="10"/>
+<text class="dg-t" x="675.0" y="44.0" text-anchor="middle">Best score 0.50</text>
+<text class="dg-s" x="675.0" y="61.0" text-anchor="middle">same as complaints</text>
+<rect class="dg-box dg-dash" x="600" y="134" width="150" height="56" rx="10"/>
+<text class="dg-t" x="675.0" y="158.0" text-anchor="middle">Best score 0.50</text>
+<text class="dg-s" x="675.0" y="175.0" text-anchor="middle">not yet measured</text>
+<path class="dg-line" d="M150,105 L183,105" marker-end="url(#ah-lookup)"/>
+<path class="dg-line" d="M325,105 C345,105 345,48 363,48" marker-end="url(#ah-lookup)"/>
+<path class="dg-line" d="M325,105 C345,105 345,162 363,162" marker-end="url(#ah-lookup)"/>
+<path class="dg-line" d="M565,48 L598,48" marker-end="url(#ah-lookup)"/>
+<path class="dg-line" d="M565,162 L598,162" marker-end="url(#ah-lookup)"/>
+</svg>
+</div>
+<figcaption>Policies, cases or both, as the analysis step decides. Only the case settings differ from a complaint.</figcaption>
+</figure>
+</article>
+
+        <article class="note" id="retrieval-evals">
+          <h2><a href="#retrieval-evals">Settings chosen on eval runs</a></h2>
+          <p>Retrieval settings were chosen on eval runs rather than by feel. There are 30 policy goldens and 30 case goldens, each a complaint paired with the answer a good draft should reach, scored with deepeval's contextual precision and recall and judged by a model. Each retriever setup is wired as its own leg, reduced to "query in, ranked chunks out": dense, sparse and hybrid on each corpus, policies with and without reranking, and the full path with rewrites and one rerank. Because the legs call the production code, the scores describe what production retrieves.</p>
+<p>One sweep from those legs shows what keeping fewer chunks costs in recall:</p>
+<figure class="diagram">
+<div class="diagram__scroll">
+<svg viewBox="0 0 760 254" role="img" aria-label="Recall rises from 0.642 with 5 chunks kept to 0.955 with 20">
+<defs><marker id="ah-recall" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="dg-head" d="M0,0 L10,5 L0,10 z"/></marker></defs>
+<text class="dg-l" x="10" y="12" text-anchor="start">RECALL</text>
+<rect class="dg-bar" x="70" y="158.5" width="670" height="1"/>
+<text class="dg-s" x="60" y="162.5" text-anchor="end">0.25</text>
+<rect class="dg-bar" x="70" y="117.0" width="670" height="1"/>
+<text class="dg-s" x="60" y="121.0" text-anchor="end">0.50</text>
+<rect class="dg-bar" x="70" y="75.5" width="670" height="1"/>
+<text class="dg-s" x="60" y="79.5" text-anchor="end">0.75</text>
+<rect class="dg-bar" x="70" y="34.0" width="670" height="1"/>
+<text class="dg-s" x="60" y="38.0" text-anchor="end">1.00</text>
+<path class="dg-line" d="M70,200 L740,200"/>
+<path class="dg-fill" d="M125.8,200 V97.4 Q125.8,93.4 129.8,93.4 H177.8 Q181.8,93.4 181.8,97.4 V200 Z"><title>5 chunks kept: recall 0.642</title></path>
+<text class="dg-m" x="153.8" y="85.428" text-anchor="middle">0.642</text>
+<text class="dg-s" x="153.8" y="218" text-anchor="middle">5 kept</text>
+<path class="dg-fill" d="M293.2,200 V66.7 Q293.2,62.7 297.2,62.7 H345.2 Q349.2,62.7 349.2,66.7 V200 Z"><title>10 chunks kept: recall 0.827</title></path>
+<text class="dg-m" x="321.2" y="54.71800000000002" text-anchor="middle">0.827</text>
+<text class="dg-s" x="321.2" y="218" text-anchor="middle">10 kept</text>
+<path class="dg-fill" d="M460.8,200 V56.8 Q460.8,52.8 464.8,52.8 H512.8 Q516.8,52.8 516.8,56.8 V200 Z"><title>15 chunks kept: recall 0.887</title></path>
+<text class="dg-m" x="488.8" y="44.75800000000001" text-anchor="middle">0.887</text>
+<text class="dg-s" x="488.8" y="218" text-anchor="middle">15 kept</text>
+<path class="dg-fill" d="M628.2,200 V45.5 Q628.2,41.5 632.2,41.5 H680.2 Q684.2,41.5 684.2,45.5 V200 Z"><title>20 chunks kept: recall 0.955</title></path>
+<text class="dg-m" x="656.2" y="33.47" text-anchor="middle">0.955</text>
+<text class="dg-s" x="656.2" y="218" text-anchor="middle">20 kept</text>
+<text class="dg-l" x="405" y="246" text-anchor="middle">POLICY CHUNKS KEPT AFTER THE RERANK</text>
+</svg>
+</div>
+<figcaption>Contextual recall on the 30 policy goldens, dense search plus rerank, one run per bar. The accepted full path keeps 12.</figcaption>
+</figure>
+
+          <p>The accepted run keeps 12 policy chunks, with a recall of 0.935 and a precision of 0.845. One run on the full path takes about a minute and costs about $0.33 in judge calls. Precision here is a ranking metric, which misled the tuning once: see <a href="issues.html#issue-precision">a precision score that fell as recall rose</a>.</p>
+        </article>
+
+      <nav class="area__pager" aria-label="Pages">
+        <a href="ingestion.html">← Ingestion</a>
+        <a href="orchestration.html">Next: Orchestration →</a>
+      </nav>
+    </main>
+  </div>
+
+  <footer class="footer">
+    <p>Resolvr · built by Abhimanyu Dasarwar</p>
+  </footer>
+
+  <script type="module" src="engineering.js"></script>
+</body>
+</html>
