@@ -65,14 +65,14 @@
             <p class="specimen__text">I returned my AirPure 300 purifier (order #48213) on 21 November and
               the pickup was confirmed, but the ₹6,499 refund still hasn't reached my card.</p>
           </div>
-          <p class="specimen__note" data-step="1"><code class="node">input_guard</code> checked the text for card, Aadhaar, PAN, email and phone details before any model saw it. This one had none to mask.</p>
+          <p class="specimen__note" data-step="1"><span class="node">Input check</span> The text was checked for card, Aadhaar, PAN, email and phone details before any model saw it. This one had none to mask.</p>
         </div>
         <div class="specimen__row">
           <div class="specimen__part">
             <p class="specimen__label">Department</p>
             <p class="specimen__text"><span class="chip chip--strong">Returns 76%</span> <span class="chip">runner-up: Billing 24%</span></p>
           </div>
-          <p class="specimen__note" data-step="2"><code class="node">classify_ticket</code> read all 12 department descriptions and ranked the ones that could own the complaint.</p>
+          <p class="specimen__note" data-step="2"><span class="node">Department routing</span> The model read all 12 department descriptions and ranked the ones that could own the complaint.</p>
         </div>
         <div class="specimen__row">
           <div class="specimen__part">
@@ -86,7 +86,7 @@
             <p class="specimen__source"><span class="cite">[2]</span> Reverse Pickup &amp; Refund Release Policy, §5</p>
             <p class="specimen__source"><span class="cite">[3]</span> Payment Failure &amp; Reversal Policy, §4</p>
           </div>
-          <p class="specimen__note" data-step="3"><code class="node">retrieve_policies</code> found the clauses with hybrid search and a rerank. [2] decides this one: at ₹5,000 or more, the refund waits for the warehouse check.</p>
+          <p class="specimen__note" data-step="3"><span class="node">Policy search</span> The clauses were found with hybrid search and a rerank. [2] decides this one: at ₹5,000 or more, the refund waits for the warehouse check.</p>
         </div>
         <div class="specimen__row">
           <div class="specimen__part">
@@ -98,7 +98,7 @@
               <li>No card, Aadhaar, PAN, email or phone in the reply</li>
             </ul>
           </div>
-          <p class="specimen__note" data-step="4"><code class="node">ticket_output_guard</code> checked every figure and citation. A draft that fails goes back to the model once, with the reasons.</p>
+          <p class="specimen__note" data-step="4"><span class="node">Fact check</span> Every figure and citation was checked. A draft that fails goes back to the model once, with the reasons.</p>
         </div>
         <div class="specimen__row">
           <div class="specimen__part specimen__foot">
@@ -287,8 +287,8 @@
             <text x="318" y="514" class="sd-sub">skipping duplicates</text></g>
           <g class="sd-box sd-box--quiet"><rect x="580" y="420" width="240" height="110" rx="10"/>
             <text x="598" y="450" class="sd-title">LangSmith</text>
-            <text x="598" y="474" class="sd-sub">A span for every node under</text>
-            <text x="598" y="494" class="sd-sub">chat_turn and ticket_run</text></g>
+            <text x="598" y="474" class="sd-sub">A trace for every chat turn</text>
+            <text x="598" y="494" class="sd-sub">and ticket run, step by step</text></g>
           <g class="sd-box sd-box--quiet"><rect x="840" y="420" width="240" height="110" rx="10"/>
             <text x="858" y="450" class="sd-title">Prometheus</text>
             <text x="858" y="474" class="sd-sub">Status funnel, latency, guard</text>
@@ -321,28 +321,28 @@
                 <thead><tr><th scope="col">#</th><th scope="col">Node</th><th scope="col">What it does</th><th scope="col">Model</th></tr></thead>
                 <tbody>
                   <tr class="nodes__group"><th colspan="4" scope="rowgroup">Parent graph</th></tr>
-                  <tr data-node="input_guard" data-role="rules" data-shared="true" data-group="parent"><td>1</td><td><code>input_guard</code></td><td>Enforces length limits. Masks personal data (Presidio, plus Aadhaar and PAN) and credentials (OTP, UPI PIN, CVV). An optional NeMo rail blocks prompt injection. Fails closed.</td><td>rules (+ cheap)</td></tr>
-                  <tr data-node="blocked_input" data-role="none" data-shared="false" data-group="parent"><td>2</td><td><code>blocked_input</code></td><td>Tells the agent to handle a blocked message by hand.</td><td>none</td></tr>
-                  <tr data-node="analyze_query" data-role="cheap" data-shared="false" data-group="parent"><td>3</td><td><code>analyze_query</code></td><td>Structured output: the intent (complaint, knowledge lookup or other), the lookup target, risk flags and 2–3 policy-worded rewrites. Mid-conversation it also rewrites a follow-up into a standalone question.</td><td>cheap</td></tr>
-                  <tr data-node="smalltalk" data-role="cheap" data-shared="false" data-group="parent"><td>4</td><td><code>smalltalk</code></td><td>Greetings and "what can you do?"</td><td>cheap</td></tr>
-                  <tr data-node="record_turn" data-role="none" data-shared="false" data-group="parent"><td>5</td><td><code>record_turn</code></td><td>Saves the turn (masked text and citations) to MongoDB through the LangGraph checkpointer.</td><td>none</td></tr>
-                  <tr data-node="compact_history" data-role="cheap" data-shared="false" data-group="parent"><td>6</td><td><code>compact_history</code></td><td>Once unsummarised turns pass 6,000 tokens, folds all but the last 6 into a running summary, one section per complaint.</td><td>cheap</td></tr>
+                  <tr data-node="input-check" data-role="rules" data-shared="true" data-group="parent"><td>1</td><td>Input check</td><td>Enforces length limits. Masks personal data (Presidio, plus Aadhaar and PAN) and credentials (OTP, UPI PIN, CVV). An optional NeMo rail blocks prompt injection. Fails closed.</td><td>rules (+ cheap)</td></tr>
+                  <tr data-node="blocked-message" data-role="none" data-shared="false" data-group="parent"><td>2</td><td>Blocked message</td><td>Tells the agent to handle a blocked message by hand.</td><td>none</td></tr>
+                  <tr data-node="question-analysis" data-role="cheap" data-shared="false" data-group="parent"><td>3</td><td>Question analysis</td><td>Structured output: the intent (complaint, knowledge lookup or other), the lookup target, risk flags and 2–3 policy-worded rewrites. Mid-conversation it also rewrites a follow-up into a standalone question.</td><td>cheap</td></tr>
+                  <tr data-node="small-talk" data-role="cheap" data-shared="false" data-group="parent"><td>4</td><td>Small talk</td><td>Greetings and "what can you do?"</td><td>cheap</td></tr>
+                  <tr data-node="save-turn" data-role="none" data-shared="false" data-group="parent"><td>5</td><td>Save the turn</td><td>Saves the turn (masked text and citations) to MongoDB through the LangGraph checkpointer.</td><td>none</td></tr>
+                  <tr data-node="summarise-history" data-role="cheap" data-shared="false" data-group="parent"><td>6</td><td>Summarise history</td><td>Once unsummarised turns pass 6,000 tokens, folds all but the last 6 into a running summary, one section per complaint.</td><td>cheap</td></tr>
                   <tr class="nodes__group"><th colspan="4" scope="rowgroup">Complaint lane: helps the agent resolve a customer's complaint</th></tr>
-                  <tr data-node="retrieve_policies" data-role="reranker" data-shared="true" data-group="complaint"><td>7</td><td><code>retrieve_policies</code></td><td>Multi-query hybrid search, one rerank, a relevance gate.</td><td>embeddings, reranker</td></tr>
-                  <tr data-node="retrieve_cases" data-role="reranker" data-shared="true" data-group="complaint"><td>8</td><td><code>retrieve_cases</code></td><td>A hybrid pool of 20 past cases, searched with the customer's own wording and reranked to the top 4. Any case under 0.50 is dropped. Runs in parallel with 7.</td><td>embeddings, reranker</td></tr>
-                  <tr data-node="join_retrieval" data-role="none" data-shared="true" data-group="complaint"><td>9</td><td><code>join_retrieval</code></td><td>Waits for both retrievals, then routes to <code>generate</code> or <code>no_match</code>.</td><td>none</td></tr>
-                  <tr data-node="generate" data-role="main" data-shared="false" data-group="complaint"><td>10</td><td><code>generate</code></td><td>An agent-facing draft that cites policies and past cases as [n].</td><td>main</td></tr>
-                  <tr data-node="output_guard" data-role="rules" data-shared="false" data-group="complaint"><td>11</td><td><code>output_guard</code></td><td>Grounding checks. On failure it sends the reasons back to <code>generate</code> for one revision.</td><td>rules (+ judge)</td></tr>
-                  <tr data-node="add_caveat" data-role="none" data-shared="false" data-group="complaint"><td>12</td><td><code>add_caveat</code></td><td>The retry failed too: keeps the draft and adds a caution banner listing the failed checks.</td><td>none</td></tr>
-                  <tr data-node="no_match" data-role="none" data-shared="false" data-group="complaint"><td>13</td><td><code>no_match</code></td><td>No policy cleared the relevance gate, so it says so instead of guessing.</td><td>none</td></tr>
+                  <tr data-node="policy-search" data-role="reranker" data-shared="true" data-group="complaint"><td>7</td><td>Policy search</td><td>Multi-query hybrid search, one rerank, a relevance gate.</td><td>embeddings, reranker</td></tr>
+                  <tr data-node="case-search" data-role="reranker" data-shared="true" data-group="complaint"><td>8</td><td>Past-case search</td><td>A hybrid pool of 20 past cases, searched with the customer's own wording and reranked to the top 4. Any case under 0.50 is dropped. Runs in parallel with 7.</td><td>embeddings, reranker</td></tr>
+                  <tr data-node="combine-results" data-role="none" data-shared="true" data-group="complaint"><td>9</td><td>Combine results</td><td>Waits for both retrievals, then routes to the agent draft, or to no match.</td><td>none</td></tr>
+                  <tr data-node="agent-draft" data-role="main" data-shared="false" data-group="complaint"><td>10</td><td>Agent draft</td><td>An agent-facing draft that cites policies and past cases as [n].</td><td>main</td></tr>
+                  <tr data-node="fact-check" data-role="rules" data-shared="false" data-group="complaint"><td>11</td><td>Fact check</td><td>Grounding checks. On failure it sends the reasons back to the agent draft for one revision.</td><td>rules (+ judge)</td></tr>
+                  <tr data-node="add-caution" data-role="none" data-shared="false" data-group="complaint"><td>12</td><td>Add caution</td><td>The retry failed too: keeps the draft and adds a caution banner listing the failed checks.</td><td>none</td></tr>
+                  <tr data-node="no-match" data-role="none" data-shared="false" data-group="complaint"><td>13</td><td>No match</td><td>No policy cleared the relevance gate, so it says so instead of guessing.</td><td>none</td></tr>
                   <tr class="nodes__group"><th colspan="4" scope="rowgroup">Lookup lane: answers the agent's own question about policy or past cases</th></tr>
-                  <tr data-node="lookup_retrieve_policies" data-role="reranker" data-shared="false" data-group="lookup"><td>14</td><td><code>lookup_retrieve_policies</code></td><td>The same policy search. Skipped when the question is only about cases.</td><td>embeddings, reranker</td></tr>
-                  <tr data-node="lookup_retrieve_cases" data-role="reranker" data-shared="false" data-group="lookup"><td>15</td><td><code>lookup_retrieve_cases</code></td><td>A wider pool (20, reranked to 8, gated at 0.50), because an agent may ask for a list.</td><td>embeddings, reranker</td></tr>
-                  <tr data-node="lookup_join_retrieval" data-role="none" data-shared="false" data-group="lookup"><td>16</td><td><code>lookup_join_retrieval</code></td><td>Reports no match only when both corpora come back empty.</td><td>none</td></tr>
-                  <tr data-node="lookup_generate" data-role="main" data-shared="false" data-group="lookup"><td>17</td><td><code>lookup_generate</code></td><td>A cited answer to the agent's question.</td><td>main</td></tr>
-                  <tr data-node="lookup_guard" data-role="rules" data-shared="false" data-group="lookup"><td>18</td><td><code>lookup_guard</code></td><td>The same checks, minus "must cite a policy". No retry.</td><td>rules (+ judge)</td></tr>
-                  <tr data-node="lookup_caveat" data-role="none" data-shared="false" data-group="lookup"><td>19</td><td><code>lookup_caveat</code></td><td>Adds a caution banner to an answer that failed its checks.</td><td>none</td></tr>
-                  <tr data-node="lookup_no_match" data-role="none" data-shared="false" data-group="lookup"><td>20</td><td><code>lookup_no_match</code></td><td>Nothing relevant in either corpus.</td><td>none</td></tr>
+                  <tr data-node="lookup-policy-search" data-role="reranker" data-shared="false" data-group="lookup"><td>14</td><td>Policy search</td><td>The same policy search. Skipped when the question is only about cases.</td><td>embeddings, reranker</td></tr>
+                  <tr data-node="lookup-case-search" data-role="reranker" data-shared="false" data-group="lookup"><td>15</td><td>Past-case search</td><td>A wider pool (20, reranked to 8, gated at 0.50), because an agent may ask for a list.</td><td>embeddings, reranker</td></tr>
+                  <tr data-node="lookup-combine-results" data-role="none" data-shared="false" data-group="lookup"><td>16</td><td>Combine results</td><td>Reports no match only when both corpora come back empty.</td><td>none</td></tr>
+                  <tr data-node="lookup-answer" data-role="main" data-shared="false" data-group="lookup"><td>17</td><td>Answer</td><td>A cited answer to the agent's question.</td><td>main</td></tr>
+                  <tr data-node="lookup-fact-check" data-role="rules" data-shared="false" data-group="lookup"><td>18</td><td>Fact check</td><td>The same checks, minus "must cite a policy". No retry.</td><td>rules (+ judge)</td></tr>
+                  <tr data-node="lookup-add-caution" data-role="none" data-shared="false" data-group="lookup"><td>19</td><td>Add caution</td><td>Adds a caution banner to an answer that failed its checks.</td><td>none</td></tr>
+                  <tr data-node="lookup-no-match" data-role="none" data-shared="false" data-group="lookup"><td>20</td><td>No match</td><td>Nothing relevant in either corpus.</td><td>none</td></tr>
                 </tbody>
               </table>
             </div>
@@ -358,16 +358,16 @@
               <table id="nodes-ticket" class="nodes">
                 <thead><tr><th scope="col">#</th><th scope="col">Node</th><th scope="col">What it does</th><th scope="col">Model</th></tr></thead>
                 <tbody>
-                  <tr data-node="input_guard" data-role="rules" data-shared="true" data-group="ticket"><td>1</td><td><code>input_guard</code></td><td>Shared with the chat graph. Every later node sees only masked text.</td><td>rules (+ cheap)</td></tr>
-                  <tr data-node="classify_ticket" data-role="cheap" data-shared="false" data-group="ticket"><td>2</td><td><code>classify_ticket</code></td><td>Ranks all 12 departments with normalised scores, suggests a severity, and extracts the category and identifiers such as order and invoice numbers.</td><td>cheap</td></tr>
-                  <tr data-node="analyze_ticket" data-role="cheap" data-shared="false" data-group="ticket"><td>3</td><td><code>analyze_ticket</code></td><td>Policy-worded rewrites and risk flags: legal, safety, recall, vulnerable, above authority.</td><td>cheap</td></tr>
-                  <tr data-node="retrieve_policies" data-role="reranker" data-shared="true" data-group="ticket"><td>4</td><td><code>retrieve_policies</code></td><td>Shared with the chat graph.</td><td>embeddings, reranker</td></tr>
-                  <tr data-node="retrieve_cases" data-role="reranker" data-shared="true" data-group="ticket"><td>5</td><td><code>retrieve_cases</code></td><td>Shared with the chat graph.</td><td>embeddings, reranker</td></tr>
-                  <tr data-node="join_retrieval" data-role="none" data-shared="true" data-group="ticket"><td>6</td><td><code>join_retrieval</code></td><td>Shared with the chat graph.</td><td>none</td></tr>
-                  <tr data-node="find_precedents" data-role="none" data-shared="false" data-group="ticket"><td>7</td><td><code>find_precedents</code></td><td>Takes the retrieved past cases that carry a department's answer. Those whose rerank score is 0.70 or more become citable guidance. It reuses <code>retrieve_cases</code>' scores, so there's no second rerank.</td><td>none</td></tr>
-                  <tr data-node="draft_reply" data-role="main" data-shared="false" data-group="ticket"><td>8</td><td><code>draft_reply</code></td><td>The customer reply. Department guidance is cited first as [1], then precedents, policies and cases.</td><td>main</td></tr>
-                  <tr data-node="ticket_output_guard" data-role="rules" data-shared="false" data-group="ticket"><td>9</td><td><code>ticket_output_guard</code></td><td>The same grounding checks, worded for a customer reply. The figures check also accepts numbers the customer gave. One retry.</td><td>rules (+ judge)</td></tr>
-                  <tr data-node="ticket_no_match" data-role="none" data-shared="false" data-group="ticket"><td>10</td><td><code>ticket_no_match</code></td><td>Nothing to draft from: writes a holding reply with the ticket reference and no promises.</td><td>none</td></tr>
+                  <tr data-node="input-check" data-role="rules" data-shared="true" data-group="ticket"><td>1</td><td>Input check</td><td>Shared with the chat graph. Every later node sees only masked text.</td><td>rules (+ cheap)</td></tr>
+                  <tr data-node="department-routing" data-role="cheap" data-shared="false" data-group="ticket"><td>2</td><td>Department routing</td><td>Ranks all 12 departments with normalised scores, suggests a severity, and extracts the category and identifiers such as order and invoice numbers.</td><td>cheap</td></tr>
+                  <tr data-node="ticket-analysis" data-role="cheap" data-shared="false" data-group="ticket"><td>3</td><td>Ticket analysis</td><td>Policy-worded rewrites and risk flags: legal, safety, recall, vulnerable, above authority.</td><td>cheap</td></tr>
+                  <tr data-node="policy-search" data-role="reranker" data-shared="true" data-group="ticket"><td>4</td><td>Policy search</td><td>Shared with the chat graph.</td><td>embeddings, reranker</td></tr>
+                  <tr data-node="case-search" data-role="reranker" data-shared="true" data-group="ticket"><td>5</td><td>Past-case search</td><td>Shared with the chat graph.</td><td>embeddings, reranker</td></tr>
+                  <tr data-node="combine-results" data-role="none" data-shared="true" data-group="ticket"><td>6</td><td>Combine results</td><td>Shared with the chat graph.</td><td>none</td></tr>
+                  <tr data-node="precedent-check" data-role="none" data-shared="false" data-group="ticket"><td>7</td><td>Precedent check</td><td>Takes the retrieved past cases that carry a department's answer. Those whose rerank score is 0.70 or more become citable guidance. It reuses the past-case search's scores, so there's no second rerank.</td><td>none</td></tr>
+                  <tr data-node="customer-reply" data-role="main" data-shared="false" data-group="ticket"><td>8</td><td>Customer reply</td><td>The customer reply. Department guidance is cited first as [1], then precedents, policies and cases.</td><td>main</td></tr>
+                  <tr data-node="reply-fact-check" data-role="rules" data-shared="false" data-group="ticket"><td>9</td><td>Fact check</td><td>The same grounding checks, worded for a customer reply. The figures check also accepts numbers the customer gave. One retry.</td><td>rules (+ judge)</td></tr>
+                  <tr data-node="holding-reply" data-role="none" data-shared="false" data-group="ticket"><td>10</td><td>Holding reply</td><td>Nothing to draft from: writes a holding reply with the ticket reference and no promises.</td><td>none</td></tr>
                 </tbody>
               </table>
             </div>
@@ -392,17 +392,17 @@
           <ol class="workflow__steps">
             <li>A customer submits the web form, or an email arrives. The API saves the ticket and runs
               the ticket graph in the background.</li>
-            <li><code>input_guard</code> masks personal data and credentials. Every later node sees masked
+            <li>The input check masks personal data and credentials. Every later step sees masked
               text only.</li>
-            <li><code>classify_ticket</code> ranks the 12 departments while <code>analyze_ticket</code>
+            <li>Department routing ranks the 12 departments while the ticket analysis
               writes policy-worded rewrites and flags risks. They run as parallel branches, so a failure
               in one never loses the other.</li>
-            <li>Policies and past cases are retrieved in parallel. <code>find_precedents</code> offers an
+            <li>Policies and past cases are retrieved in parallel. The precedent check offers an
               earlier department answer when a past case is close enough.</li>
-            <li><code>draft_reply</code> writes the reply with [n] citations, and
-              <code>ticket_output_guard</code> checks it, asking for one revision if a check fails.</li>
+            <li>The model writes the reply with [n] citations, and
+              the fact check reviews it, asking for one revision if a check fails.</li>
             <li>The review gate marks the ticket drafted or needs review, with its reasons in plain words.
-              Each node's timing and every model call are saved on the run.</li>
+              Each step's timing and every model call are saved on the run.</li>
           </ol>
         </div>
       </article>
@@ -466,7 +466,7 @@
             <li>A duplicate check runs hybrid search and a rerank, then asks an LLM judge whether a close
               match is the same complaint with the same resolution. Near-copies are skipped.</li>
             <li>The case is indexed. The next similar complaint retrieves it, and
-              <code>find_precedents</code> can cite the department's answer from it.</li>
+              the precedent check can cite the department's answer from it.</li>
           </ol>
         </div>
       </article>
@@ -480,8 +480,8 @@
         <div class="workflow__text">
           <h3 id="wf-chat-title">The agent's chat assistant</h3>
           <ol class="workflow__steps">
-            <li>The agent asks a question. <code>input_guard</code> masks it, and
-              <code>analyze_query</code> picks a lane. Mid-conversation it also rewrites a follow-up into a
+            <li>The agent asks a question. The input check masks it, and
+              the question analysis picks a lane. Mid-conversation it also rewrites a follow-up into a
               standalone question, in the same model call.</li>
             <li>The complaint lane helps with a customer's complaint. The lookup lane answers questions
               about policy or past cases from a wider pool, because an agent may ask for a list.</li>
@@ -663,25 +663,25 @@
               <th scope="row">Agent-facing draft</th>
               <td>faithfulness <span data-fact="generate-faith" data-source="backend/evals/README.md" data-evidence="0.989 (0.985–0.995)">0.989 (0.985–0.995)</span>,
                 correctness <span data-fact="generate-correct" data-source="backend/evals/README.md" data-evidence="0.726 (0.717–0.737)">0.726 (0.717–0.737)</span></td>
-              <td><span class="tag">generate v1, gpt-5.4-mini, judge gpt-5.4-mini, 3 runs, September 2026</span></td>
+              <td><span class="tag">agent-draft prompt v1, gpt-5.4-mini, judge gpt-5.4-mini, 3 runs, September 2026</span></td>
             </tr>
             <tr>
               <th scope="row">Department routing, 12 departments</th>
               <td>top 1 <span data-fact="routing-luna" data-source="backend/evals/README.md" data-evidence="27/30 / 30/30">27/30</span>, top 2 30/30</td>
-              <td><span class="tag">classify_ticket v2, gpt-6-luna, 30 tickets, 2026-10-03</span></td>
+              <td><span class="tag">routing prompt v2, gpt-6-luna, 30 tickets, 2026-10-03</span></td>
             </tr>
             <tr>
               <th scope="row">Customer reply, ticket graph</th>
               <td>faithfulness <span data-fact="reply-faith-luna" data-source="backend/evals/README.md" data-evidence="0.95, 0.98 (29, 30 pass)">0.95 and 0.98</span>,
                 correctness <span data-fact="reply-correct-luna" data-source="backend/evals/README.md" data-evidence="0.76, 0.74 (26, 27 pass)">0.76 and 0.74</span></td>
-              <td><span class="tag">customer_reply v2, gpt-6-luna, judge gpt-5.4-mini, 2 runs, 2026-10-03</span></td>
+              <td><span class="tag">customer-reply prompt v2, gpt-6-luna, judge gpt-5.4-mini, 2 runs, 2026-10-03</span></td>
             </tr>
             <tr>
               <th scope="row">Precedents off, then on</th>
               <td>correctness <span data-fact="prec-before" data-source="backend/evals/README.md" data-evidence="0.60, 2/7 pass">0.60</span>
                 to <span data-fact="prec-after" data-source="backend/evals/README.md" data-evidence="0.70, 5/7 pass">0.70</span>
                 (2/7 to 5/7 pass); faithfulness 0.97 to <span data-fact="prec-faith" data-source="backend/evals/README.md" data-evidence="0.83, 5/7 pass">0.83</span></td>
-              <td><span class="tag">customer_reply v3, gpt-6-luna drafting and judging, 7 goldens, 2026-10-03</span></td>
+              <td><span class="tag">customer-reply prompt v3, gpt-6-luna drafting and judging, 7 goldens, 2026-10-03</span></td>
             </tr>
           </tbody>
         </table>
@@ -697,7 +697,7 @@
             draft blended them.</p>
           <p>The fix is a precedence rule in the prompt: when a source routes the case elsewhere (safety,
             injury, legal, fraud), no remedy is offered at all. It shipped on 2026-10-01 in
-            <code>generate</code> v5 and <code>customer_reply</code> v4, together with risk flags that
+            version 5 of the agent-draft prompt and version 4 of the customer-reply prompt, together with risk flags that
             send those tickets to review. It hasn't been re-scored yet.</p>
         </div>
         <div class="finding">
@@ -717,8 +717,8 @@
         <figure class="ops__shot">
           <a class="ops__zoom" href="assets/shots/langsmith-trace.jpg" data-zoom><img src="assets/shots/langsmith-trace.jpg" width="1600" height="900" loading="lazy"
                alt="A LangSmith trace of one ticket run, with a span for each ticket graph node."></a>
-          <figcaption><strong>Tracing.</strong> Every node is a LangSmith span under a
-            <code>ticket_run</code> or <code>chat_turn</code> root.</figcaption>
+          <figcaption><strong>Tracing.</strong> Every chat turn and every ticket run is one
+            LangSmith trace, with a span for each step.</figcaption>
         </figure>
         <figure class="ops__shot">
           <a class="ops__zoom" href="assets/shots/activity.jpg" data-zoom><img src="assets/shots/activity.jpg" width="1600" height="1000" loading="lazy"

@@ -22,24 +22,28 @@ test('every data-fact is backed by its source file', async ({ page }) => {
   }
 });
 
-// Every .py file under dir, concatenated: the node names on the page must exist in the graph code.
-function readTree(dir) {
-  return fs.readdirSync(dir, { withFileTypes: true }).map((d) => {
-    const p = path.join(dir, d.name);
-    if (d.isDirectory()) return readTree(p);
-    return d.name.endsWith('.py') ? fs.readFileSync(p, 'utf8') : '';
-  }).join('\n');
-}
-
-test('node tables match the code', async ({ page }) => {
+test('node tables list both graphs', async ({ page }) => {
   await page.goto('/');
   await expect(page.locator('#nodes-chat tbody tr[data-node]')).toHaveCount(20);
   await expect(page.locator('#nodes-ticket tbody tr[data-node]')).toHaveCount(10);
   const shared = await page.$$eval('#nodes-ticket tr[data-shared="true"]', (r) => r.map((x) => x.dataset.node).sort());
-  expect(shared).toEqual(['input_guard', 'join_retrieval', 'retrieve_cases', 'retrieve_policies']);
-  const names = await page.$$eval('tr[data-node]', (r) => r.map((x) => x.dataset.node));
-  const code = readTree(path.join(REPO, 'backend/src/cms/rag'));
-  for (const n of names) expect(code, `${n} not in backend/src/cms/rag`).toMatch(new RegExp(String.raw`\b${n}\b`));
+  expect(shared).toEqual(['case-search', 'combine-results', 'input-check', 'policy-search']);
+});
+
+// The page is for readers, not for the code: steps are named in plain words, never by the
+// snake_case function and node names used in the backend.
+test('no page shows code names', async ({ page }) => {
+  const pages = fs.readdirSync(path.join(import.meta.dirname, '../site')).filter((f) => f.endsWith('.html'));
+  for (const file of pages) {
+    await page.goto(`/${file}`);
+    const text = await page.evaluate(() => {
+      const body = document.body.cloneNode(true);
+      for (const el of body.querySelectorAll('script, style')) el.remove();
+      return body.textContent;
+    });
+    const names = text.match(/\b[a-z]+(?:_[a-z0-9]+)+\b/g) ?? [];
+    expect(names, `${file} shows code names`).toEqual([]);
+  }
 });
 
 test('sections carry their required content', async ({ page }) => {

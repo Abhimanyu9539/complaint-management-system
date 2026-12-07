@@ -471,7 +471,7 @@ code.node { font-size: 0.86em; }
 
 .node { cursor: pointer; outline: none; }
 .node__box { fill: var(--surface); stroke: var(--text); stroke-width: 1.1; }
-.node__label { font: 500 12px var(--font-mono); fill: var(--text); pointer-events: none; }
+.node__label { font: 500 12.5px var(--font-sans); fill: var(--text); pointer-events: none; }
 .node--main .node__box { fill: var(--accent); stroke: var(--accent-strong); }
 .node--main .node__label { fill: var(--accent-text); }
 .node--cheap .node__box { fill: var(--accent-soft); stroke: var(--accent); }
@@ -485,8 +485,7 @@ code.node { font-size: 0.86em; }
 .node:focus-visible .node__box { stroke: var(--focus-ring); stroke-width: 3; }
 
 .explorer__detail { border-left: 2px solid var(--accent); padding: 2px 0 2px 18px; min-height: 180px; }
-.explorer__name { margin: 0; font-size: 1.05rem; }
-.explorer__name code { color: var(--accent-strong); font-weight: 600; }
+.explorer__name { margin: 0; font-size: 1.05rem; color: var(--accent-strong); font-weight: 600; }
 .explorer__group { margin: 2px 0 10px; font-size: 0.82rem; color: var(--text-faint); }
 .explorer__what { font-size: 0.95rem; }
 .explorer__meta { margin: 0; font-size: 0.86rem; color: var(--text-muted); }
