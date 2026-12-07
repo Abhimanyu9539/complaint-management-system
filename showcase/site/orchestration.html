@@ -183,46 +183,51 @@
           <p>The lanes have no checkpointer of their own. The parent graph stores the turn once, at the end, so nothing a lane does in between becomes a checkpoint.</p>
 <figure class="diagram">
 <div class="diagram__scroll">
-<svg viewBox="0 0 760 262" role="img" aria-label="The complaint lane: two searches, a join, then write, check and retry once">
+<svg viewBox="0 0 800 262" role="img" aria-label="The complaint lane: the complaint branches into two searches, a join, then write, check and retry once">
 <defs><marker id="ah-lane" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="dg-head" d="M0,0 L10,5 L0,10 z"/></marker></defs>
-<rect class="dg-box" x="10" y="40" width="130" height="50" rx="10"/>
-<text class="dg-t" x="75.0" y="61.0" text-anchor="middle">Policy search</text>
-<text class="dg-s" x="75.0" y="78.0" text-anchor="middle">rewrites, one rerank</text>
-<rect class="dg-box" x="10" y="150" width="130" height="50" rx="10"/>
-<text class="dg-t" x="75.0" y="171.0" text-anchor="middle">Case search</text>
-<text class="dg-s" x="75.0" y="188.0" text-anchor="middle">one rerank, floor</text>
-<rect class="dg-box" x="165" y="95" width="100" height="50" rx="10"/>
-<text class="dg-t" x="215.0" y="116.0" text-anchor="middle">Join</text>
-<text class="dg-s" x="215.0" y="133.0" text-anchor="middle">waits for both</text>
-<polygon class="dg-box" points="280,120 325,88 370,120 325,152"/>
-<text class="dg-t" x="325" y="117" text-anchor="middle">Policy</text>
-<text class="dg-t" x="325" y="133" text-anchor="middle">match?</text>
-<rect class="dg-box dg-dash" x="275" y="205" width="100" height="46" rx="10"/>
-<text class="dg-t" x="325.0" y="224.0" text-anchor="middle">No match</text>
-<text class="dg-s" x="325.0" y="241.0" text-anchor="middle">fixed message</text>
-<rect class="dg-box" x="395" y="95" width="115" height="50" rx="10"/>
-<text class="dg-t" x="452.5" y="116.0" text-anchor="middle">Write answer</text>
-<text class="dg-s" x="452.5" y="133.0" text-anchor="middle">main model</text>
-<rect class="dg-box" x="535" y="95" width="110" height="50" rx="10"/>
-<text class="dg-t" x="590.0" y="116.0" text-anchor="middle">Output guard</text>
-<text class="dg-s" x="590.0" y="133.0" text-anchor="middle">checks the draft</text>
-<rect class="dg-accent" x="670" y="95" width="80" height="50" rx="10"/>
-<text class="dg-t" x="710.0" y="124.5" text-anchor="middle">Answer</text>
-<rect class="dg-box dg-dash" x="535" y="205" width="110" height="46" rx="10"/>
-<text class="dg-t" x="590.0" y="224.0" text-anchor="middle">Add caveat</text>
-<text class="dg-s" x="590.0" y="241.0" text-anchor="middle">keeps the draft</text>
-<path class="dg-line" d="M140,65 C152,65 152,120 163,120" marker-end="url(#ah-lane)"/>
-<path class="dg-line" d="M140,175 C152,175 152,120 163,120" marker-end="url(#ah-lane)"/>
-<path class="dg-line" d="M265,120 L278,120" marker-end="url(#ah-lane)"/>
-<path class="dg-line" d="M370,120 L393,120" marker-end="url(#ah-lane)"/>
-<path class="dg-line" d="M325,152 L325,203" marker-end="url(#ah-lane)"/>
-<text class="dg-s" x="333" y="182" text-anchor="start">no</text>
-<path class="dg-line" d="M510,120 L533,120" marker-end="url(#ah-lane)"/>
-<path class="dg-line" d="M645,120 L668,120" marker-end="url(#ah-lane)"/>
-<path class="dg-line" d="M590,95 L590,66 L452,66 L452,93" marker-end="url(#ah-lane)"/>
-<text class="dg-s" x="521" y="59" text-anchor="middle">fails: retry once, with the reasons</text>
-<path class="dg-line" d="M590,145 L590,203" marker-end="url(#ah-lane)"/>
-<text class="dg-s" x="598" y="182" text-anchor="start">fails again</text>
+<rect class="dg-box" x="10" y="95" width="96" height="50" rx="10"/>
+<text class="dg-t" x="58.0" y="116.0" text-anchor="middle">Complaint</text>
+<text class="dg-s" x="58.0" y="133.0" text-anchor="middle">from Analyze</text>
+<path class="dg-line" d="M106,120 C120,120 118,65 132,65" marker-end="url(#ah-lane)"/>
+<path class="dg-line" d="M106,120 C120,120 118,175 132,175" marker-end="url(#ah-lane)"/>
+<rect class="dg-box" x="134" y="40" width="122" height="50" rx="10"/>
+<text class="dg-t" x="195.0" y="61.0" text-anchor="middle">Policy search</text>
+<text class="dg-s" x="195.0" y="78.0" text-anchor="middle">rewrites, one rerank</text>
+<rect class="dg-box" x="134" y="150" width="122" height="50" rx="10"/>
+<text class="dg-t" x="195.0" y="171.0" text-anchor="middle">Case search</text>
+<text class="dg-s" x="195.0" y="188.0" text-anchor="middle">one rerank, floor</text>
+<path class="dg-line" d="M256,65 C268,65 268,120 278,120" marker-end="url(#ah-lane)"/>
+<path class="dg-line" d="M256,175 C268,175 268,120 278,120" marker-end="url(#ah-lane)"/>
+<rect class="dg-box" x="280" y="95" width="92" height="50" rx="10"/>
+<text class="dg-t" x="326.0" y="116.0" text-anchor="middle">Join</text>
+<text class="dg-s" x="326.0" y="133.0" text-anchor="middle">waits for both</text>
+<path class="dg-line" d="M372,120 L384,120" marker-end="url(#ah-lane)"/>
+<polygon class="dg-box" points="386,120 428,88 470,120 428,152"/>
+<text class="dg-t" x="428" y="117" text-anchor="middle">Policy</text>
+<text class="dg-t" x="428" y="133" text-anchor="middle">match?</text>
+<path class="dg-line" d="M428,152 L428,203" marker-end="url(#ah-lane)"/>
+<text class="dg-s" x="436" y="182" text-anchor="start">no</text>
+<rect class="dg-box dg-dash" x="378" y="205" width="100" height="46" rx="10"/>
+<text class="dg-t" x="428.0" y="224.0" text-anchor="middle">No match</text>
+<text class="dg-s" x="428.0" y="241.0" text-anchor="middle">fixed message</text>
+<path class="dg-line" d="M470,120 L488,120" marker-end="url(#ah-lane)"/>
+<rect class="dg-box" x="490" y="95" width="104" height="50" rx="10"/>
+<text class="dg-t" x="542.0" y="116.0" text-anchor="middle">Write answer</text>
+<text class="dg-s" x="542.0" y="133.0" text-anchor="middle">main model</text>
+<path class="dg-line" d="M594,120 L608,120" marker-end="url(#ah-lane)"/>
+<rect class="dg-box" x="610" y="95" width="104" height="50" rx="10"/>
+<text class="dg-t" x="662.0" y="116.0" text-anchor="middle">Output guard</text>
+<text class="dg-s" x="662.0" y="133.0" text-anchor="middle">checks the draft</text>
+<path class="dg-line" d="M714,120 L728,120" marker-end="url(#ah-lane)"/>
+<rect class="dg-accent" x="730" y="95" width="60" height="50" rx="10"/>
+<text class="dg-t" x="760.0" y="124.5" text-anchor="middle">Answer</text>
+<path class="dg-line" d="M662,95 L662,66 L542,66 L542,93" marker-end="url(#ah-lane)"/>
+<text class="dg-s" x="602" y="59" text-anchor="middle">fails: retry once, with the reasons</text>
+<path class="dg-line" d="M662,145 L662,203" marker-end="url(#ah-lane)"/>
+<text class="dg-s" x="670" y="182" text-anchor="start">fails again</text>
+<rect class="dg-box dg-dash" x="610" y="205" width="104" height="46" rx="10"/>
+<text class="dg-t" x="662.0" y="224.0" text-anchor="middle">Add caveat</text>
+<text class="dg-s" x="662.0" y="241.0" text-anchor="middle">keeps the draft</text>
 </svg>
 </div>
 <figcaption>The complaint lane. The lookup lane has the same shape without the retry: a failed check goes straight to the caveat.</figcaption>
