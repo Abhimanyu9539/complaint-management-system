@@ -589,6 +589,8 @@
 
         <article class="eng__item">
           <h3>Checks that send a draft back</h3>
+          <p>Each check is a Guardrails AI validator. The personal-data check comes from the Guardrails
+            Hub; the other three were written for this project.</p>
           <ul class="eng__list">
             <li><strong>Citations valid:</strong> no uncited drafts, no markers for sources never offered.</li>
             <li><strong>Numbers in sources:</strong> no invented amounts, percentages or time windows.</li>
@@ -598,12 +600,14 @@
           </ul>
           <p>Each failure is written as an instruction. The drafter gets its previous draft and that
             feedback, and revises once. A check that errors counts as a failure, so nothing passes
-            unchecked. Optional NeMo rails add input and fact checks.</p>
+            unchecked. NeMo Guardrails adds optional LLM-judged rails: an injection check on the way in,
+            and fact and audience checks on the way out.</p>
         </article>
 
         <article class="eng__item">
           <h3>Personal data never reaches a model</h3>
-          <p>Presidio, with added recognisers for Aadhaar and PAN, masks personal data. Credentials such
+          <p>Guardrails AI's PII validator runs Microsoft Presidio, with added recognisers for Aadhaar and
+            PAN, to mask personal data. Credentials such
             as OTPs, UPI PINs and CVVs are masked too. This runs before any model, log line or chat history
             sees the text, and the guard fails closed.</p>
         </article>
