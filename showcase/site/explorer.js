@@ -1,9 +1,9 @@
-// Graph explorer: draws both LangGraph agents from the node tables in #architecture and shows what a
-// selected node does. The tables stay the source of truth and the no-JS fallback.
+// Graph explorer: draws both LangGraph agents from the step tables in #architecture and shows what a
+// selected step does. The tables stay the source of truth and the no-JS fallback.
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
-// Node centres, mirroring the LangGraph drawings (graph.png, ticket_graph.png).
+// Node centres, laid out to read top to bottom in the order each graph runs.
 const LAYOUT = {
   chat: {
     width: 960, height: 620,
@@ -12,53 +12,53 @@ const LAYOUT = {
       { label: 'Lookup lane', x: 348, y: 150, w: 456, h: 320 },
     ],
     nodes: {
-      input_guard: [470, 34], analyze_query: [470, 104], blocked_input: [890, 104],
-      retrieve_policies: [92, 200], retrieve_cases: [256, 200], join_retrieval: [170, 270],
-      generate: [100, 340], no_match: [262, 340], output_guard: [100, 410], add_caveat: [262, 410],
-      lookup_retrieve_policies: [462, 200], lookup_retrieve_cases: [692, 200], lookup_join_retrieval: [576, 270],
-      lookup_generate: [470, 340], lookup_no_match: [692, 340], lookup_guard: [470, 410], lookup_caveat: [692, 410],
-      smalltalk: [890, 270],
-      record_turn: [470, 520], compact_history: [470, 586],
+      'input-check': [470, 34], 'question-analysis': [470, 104], 'blocked-message': [890, 104],
+      'policy-search': [92, 200], 'case-search': [256, 200], 'combine-results': [170, 270],
+      'agent-draft': [100, 340], 'no-match': [262, 340], 'fact-check': [100, 410], 'add-caution': [262, 410],
+      'lookup-policy-search': [462, 200], 'lookup-case-search': [692, 200], 'lookup-combine-results': [576, 270],
+      'lookup-answer': [470, 340], 'lookup-no-match': [692, 340], 'lookup-fact-check': [470, 410], 'lookup-add-caution': [692, 410],
+      'small-talk': [890, 270],
+      'save-turn': [470, 520], 'summarise-history': [470, 586],
     },
   },
   ticket: {
     width: 700, height: 540,
     lanes: [],
     nodes: {
-      input_guard: [350, 34], classify_ticket: [150, 104], analyze_ticket: [470, 104],
-      retrieve_policies: [380, 180], retrieve_cases: [580, 180], join_retrieval: [480, 254],
-      find_precedents: [480, 326], draft_reply: [380, 400], ticket_no_match: [590, 400],
-      ticket_output_guard: [380, 480],
+      'input-check': [350, 34], 'department-routing': [150, 104], 'ticket-analysis': [470, 104],
+      'policy-search': [380, 180], 'case-search': [580, 180], 'combine-results': [480, 254],
+      'precedent-check': [480, 326], 'customer-reply': [380, 400], 'holding-reply': [590, 400],
+      'reply-fact-check': [380, 480],
     },
   },
 };
 
-// Edges from the graph code (graph.py, subgraphs/*.py, ticket_graph.py). Lanes are entered from
-// analyze_query; every lane exit and the other branches end at record_turn.
+// The steps each graph runs and the order between them. Lanes are entered from the question
+// analysis; every lane exit and the other branches end at saving the turn.
 const EDGES = {
   chat: [
-    ['input_guard', 'analyze_query'], ['input_guard', 'blocked_input'],
-    ['analyze_query', 'retrieve_policies'], ['analyze_query', 'retrieve_cases'],
-    ['analyze_query', 'lookup_retrieve_policies'], ['analyze_query', 'lookup_retrieve_cases'],
-    ['analyze_query', 'smalltalk'],
-    ['retrieve_policies', 'join_retrieval'], ['retrieve_cases', 'join_retrieval'],
-    ['join_retrieval', 'generate'], ['join_retrieval', 'no_match'],
-    ['generate', 'output_guard'], ['output_guard', 'generate'], ['output_guard', 'add_caveat'],
-    ['lookup_retrieve_policies', 'lookup_join_retrieval'], ['lookup_retrieve_cases', 'lookup_join_retrieval'],
-    ['lookup_join_retrieval', 'lookup_generate'], ['lookup_join_retrieval', 'lookup_no_match'],
-    ['lookup_generate', 'lookup_guard'], ['lookup_guard', 'lookup_caveat'],
-    ['output_guard', 'record_turn'], ['add_caveat', 'record_turn'], ['no_match', 'record_turn'],
-    ['lookup_guard', 'record_turn'], ['lookup_caveat', 'record_turn'], ['lookup_no_match', 'record_turn'],
-    ['smalltalk', 'record_turn'], ['blocked_input', 'record_turn'],
-    ['record_turn', 'compact_history'],
+    ['input-check', 'question-analysis'], ['input-check', 'blocked-message'],
+    ['question-analysis', 'policy-search'], ['question-analysis', 'case-search'],
+    ['question-analysis', 'lookup-policy-search'], ['question-analysis', 'lookup-case-search'],
+    ['question-analysis', 'small-talk'],
+    ['policy-search', 'combine-results'], ['case-search', 'combine-results'],
+    ['combine-results', 'agent-draft'], ['combine-results', 'no-match'],
+    ['agent-draft', 'fact-check'], ['fact-check', 'agent-draft'], ['fact-check', 'add-caution'],
+    ['lookup-policy-search', 'lookup-combine-results'], ['lookup-case-search', 'lookup-combine-results'],
+    ['lookup-combine-results', 'lookup-answer'], ['lookup-combine-results', 'lookup-no-match'],
+    ['lookup-answer', 'lookup-fact-check'], ['lookup-fact-check', 'lookup-add-caution'],
+    ['fact-check', 'save-turn'], ['add-caution', 'save-turn'], ['no-match', 'save-turn'],
+    ['lookup-fact-check', 'save-turn'], ['lookup-add-caution', 'save-turn'], ['lookup-no-match', 'save-turn'],
+    ['small-talk', 'save-turn'], ['blocked-message', 'save-turn'],
+    ['save-turn', 'summarise-history'],
   ],
   ticket: [
-    ['input_guard', 'classify_ticket'], ['input_guard', 'analyze_ticket'],
-    ['analyze_ticket', 'retrieve_policies'], ['analyze_ticket', 'retrieve_cases'],
-    ['retrieve_policies', 'join_retrieval'], ['retrieve_cases', 'join_retrieval'],
-    ['join_retrieval', 'find_precedents'],
-    ['find_precedents', 'draft_reply'], ['find_precedents', 'ticket_no_match'],
-    ['draft_reply', 'ticket_output_guard'], ['ticket_output_guard', 'draft_reply'],
+    ['input-check', 'department-routing'], ['input-check', 'ticket-analysis'],
+    ['ticket-analysis', 'policy-search'], ['ticket-analysis', 'case-search'],
+    ['policy-search', 'combine-results'], ['case-search', 'combine-results'],
+    ['combine-results', 'precedent-check'],
+    ['precedent-check', 'customer-reply'], ['precedent-check', 'holding-reply'],
+    ['customer-reply', 'reply-fact-check'], ['reply-fact-check', 'customer-reply'],
   ],
 };
 
@@ -84,7 +84,7 @@ const GROUP_TEXT = {
 };
 
 const NODE_H = 34;
-const CHAR_W = 7.3;
+const CHAR_W = 6.9;
 
 function el(name, attrs = {}, parent) {
   const node = document.createElementNS(SVG_NS, name);
@@ -97,7 +97,8 @@ function readRows(selector) {
   return [...document.querySelectorAll(`${selector} tbody tr[data-node]`)].map((tr) => {
     const cells = tr.querySelectorAll('td');
     return {
-      name: tr.dataset.node,
+      id: tr.dataset.node,
+      name: cells[1].textContent.trim(),
       role: tr.dataset.role,
       shared: tr.dataset.shared === 'true',
       group: tr.dataset.group,
@@ -150,7 +151,7 @@ function drawGraph(key, rows, onSelect) {
   }
 
   const geometry = Object.fromEntries(
-    rows.map((r) => [r.name, [...layout.nodes[r.name], nodeWidth(r.name)]]),
+    rows.map((r) => [r.id, [...layout.nodes[r.id], nodeWidth(r.name)]]),
   );
   const edges = el('g', { class: 'explorer__edges' }, svg);
   for (const [from, to] of EDGES[key]) {
@@ -158,10 +159,10 @@ function drawGraph(key, rows, onSelect) {
   }
 
   const nodes = rows.map((row) => {
-    const [x, y, w] = geometry[row.name];
+    const [x, y, w] = geometry[row.id];
     const g = el('g', {
       class: `node node--${row.role}${row.shared ? ' node--shared' : ''}`,
-      'data-node': row.name,
+      'data-node': row.id,
       tabindex: '0',
       role: 'button',
       'aria-label': row.name,
@@ -189,9 +190,7 @@ function renderDetail(panel, row, other) {
   panel.replaceChildren();
   const title = document.createElement('p');
   title.className = 'explorer__name';
-  const code = document.createElement('code');
-  code.textContent = row.name;
-  title.append(code);
+  title.textContent = row.name;
   const group = document.createElement('p');
   group.className = 'explorer__group';
   group.textContent = GROUP_TEXT[row.group] ?? '';
@@ -208,7 +207,7 @@ function renderDetail(panel, row, other) {
     meta.append(dt, dd);
   };
   add('Model', `${row.model}. ${ROLE_TEXT[row.role] ?? ''}`.trim());
-  if (row.shared) add('Shared', `Shared with the ${other}: the same node runs in both agents.`);
+  if (row.shared) add('Shared', `Shared with the ${other}: the same step runs in both agents.`);
   panel.append(title, group, what, meta);
 }
 
