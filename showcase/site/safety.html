@@ -40,9 +40,10 @@
             <a class="notes__area" href="safety.html" aria-current="page">Safety</a>
             <ol class="notes__entries">
               <li><a href="#safety-policy">Rules from the corpus</a></li>
+              <li><a href="#safety-frameworks">Guardrails AI and NeMo</a></li>
               <li><a href="#safety-masking">Masking before any model</a></li>
               <li><a href="#safety-grounding">Grounding checks</a></li>
-              <li><a href="#safety-rails">LLM-judged rails, off</a></li>
+              <li><a href="#safety-rails">NeMo rails, off</a></li>
               <li><a href="#safety-fail-closed">When a check can't run</a></li>
               <li><a href="#safety-cases">Scrubbing past cases</a></li>
               <li><a href="#safety-access">Who can see what</a></li>
@@ -63,48 +64,52 @@
       <header class="notes__head">
         <p class="notes__kicker">Engineering notes · Area 4</p>
         <h1>Safety</h1>
-        <p class="section__lede">Safety covers what may reach a model, what a draft may claim, and who may see what. The rules weren't invented for the code: the corpus holds the company's own policies on AI-assisted drafting and on data privacy, and the guards implement them. Every check that needs no model runs on every draft. The LLM-judged rails are built but switched off by default, and this page says why.</p>
+        <p class="section__lede">Safety covers what may reach a model, what a draft may claim, and who may see what. The rules weren't invented for the code: the corpus holds the company's own policies on AI-assisted drafting and on data privacy, and the guards implement them. The guards are built on two frameworks: Guardrails AI for the checks that need no model, which run on every message and every draft, and NeMo Guardrails for the LLM-judged rails, which are built but switched off by default. This page says what each one checks, and why the rails are off.</p>
       </header>
 
 <figure class="diagram">
 <div class="diagram__scroll">
-<svg viewBox="0 0 760 262" role="img" aria-label="Where the input and output guards sit around the drafting graph">
+<svg viewBox="0 0 760 290" role="img" aria-label="Where the input and output guards sit around the drafting graph: Guardrails AI checks that always run, and NeMo Guardrails rails that are off by default">
 <defs><marker id="ah-safety" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="dg-head" d="M0,0 L10,5 L0,10 z"/></marker></defs>
-<rect class="dg-box" x="10" y="97" width="85" height="56" rx="10"/>
-<text class="dg-t" x="52.5" y="121.0" text-anchor="middle">Complaint</text>
-<text class="dg-s" x="52.5" y="138.0" text-anchor="middle">or message</text>
-<rect class="dg-box" x="340" y="97" width="90" height="56" rx="10"/>
-<text class="dg-t" x="385.0" y="121.0" text-anchor="middle">Retrieve</text>
-<text class="dg-s" x="385.0" y="138.0" text-anchor="middle">and draft</text>
-<rect class="dg-accent" x="672" y="97" width="80" height="56" rx="10"/>
-<text class="dg-t" x="712.0" y="121.0" text-anchor="middle">Agent</text>
-<text class="dg-s" x="712.0" y="138.0" text-anchor="middle">reads, sends</text>
-<rect class="dg-box" x="118" y="14" width="200" height="222" rx="12"/>
+<rect class="dg-box" x="10" y="110" width="85" height="56" rx="10"/>
+<text class="dg-t" x="52.5" y="134.0" text-anchor="middle">Complaint</text>
+<text class="dg-s" x="52.5" y="151.0" text-anchor="middle">or message</text>
+<rect class="dg-box" x="340" y="110" width="90" height="56" rx="10"/>
+<text class="dg-t" x="385.0" y="134.0" text-anchor="middle">Retrieve</text>
+<text class="dg-s" x="385.0" y="151.0" text-anchor="middle">and draft</text>
+<rect class="dg-accent" x="672" y="110" width="80" height="56" rx="10"/>
+<text class="dg-t" x="712.0" y="134.0" text-anchor="middle">Agent</text>
+<text class="dg-s" x="712.0" y="151.0" text-anchor="middle">reads, sends</text>
+<rect class="dg-box" x="118" y="14" width="200" height="248" rx="12"/>
 <text class="dg-t" x="136" y="40" text-anchor="start">Input guard</text>
-<text class="dg-m" x="136" y="66" text-anchor="start">Length limits</text>
-<text class="dg-m" x="136" y="90" text-anchor="start">Personal data masked</text>
-<text class="dg-m" x="136" y="114" text-anchor="start">Credentials masked</text>
-<rect class="dg-box dg-dash" x="130" y="160" width="176" height="64" rx="10"/>
-<text class="dg-t" x="218" y="186" text-anchor="middle">Injection rail</text>
-<text class="dg-s" x="218" y="205" text-anchor="middle">LLM-judged, off by default</text>
-<rect class="dg-box" x="452" y="14" width="200" height="222" rx="12"/>
+<text class="dg-l" x="136" y="64" text-anchor="start">GUARDRAILS AI</text>
+<text class="dg-m" x="136" y="86" text-anchor="start">Length limits</text>
+<text class="dg-m" x="136" y="110" text-anchor="start">Personal data masked</text>
+<text class="dg-m" x="136" y="134" text-anchor="start">Credentials masked</text>
+<text class="dg-l" x="136" y="186" text-anchor="start">NEMO GUARDRAILS</text>
+<rect class="dg-box dg-dash" x="130" y="194" width="176" height="56" rx="10"/>
+<text class="dg-t" x="218" y="217" text-anchor="middle">Injection rail</text>
+<text class="dg-s" x="218" y="235" text-anchor="middle">LLM-judged, off by default</text>
+<rect class="dg-box" x="452" y="14" width="200" height="248" rx="12"/>
 <text class="dg-t" x="470" y="40" text-anchor="start">Output guard</text>
-<text class="dg-m" x="470" y="66" text-anchor="start">Citations are real</text>
-<text class="dg-m" x="470" y="90" text-anchor="start">Figures are in sources</text>
-<text class="dg-m" x="470" y="114" text-anchor="start">Policy backs a remedy</text>
-<text class="dg-m" x="470" y="138" text-anchor="start">No personal data</text>
-<rect class="dg-box dg-dash" x="464" y="160" width="176" height="64" rx="10"/>
-<text class="dg-t" x="552" y="186" text-anchor="middle">Fact + audience rails</text>
-<text class="dg-s" x="552" y="205" text-anchor="middle">LLM-judged, off by default</text>
-<path class="dg-line" d="M95,125 L116,125" marker-end="url(#ah-safety)"/>
-<path class="dg-line" d="M318,125 L338,125" marker-end="url(#ah-safety)"/>
-<path class="dg-line" d="M430,125 L450,125" marker-end="url(#ah-safety)"/>
-<path class="dg-line" d="M652,125 L670,125" marker-end="url(#ah-safety)"/>
-<path class="dg-line" d="M500,236 L500,252 L385,252 L385,155" marker-end="url(#ah-safety)"/>
-<text class="dg-s" x="393" y="205" text-anchor="start">one retry</text>
+<text class="dg-l" x="470" y="64" text-anchor="start">GUARDRAILS AI</text>
+<text class="dg-m" x="470" y="86" text-anchor="start">Citations are real</text>
+<text class="dg-m" x="470" y="110" text-anchor="start">Figures are in sources</text>
+<text class="dg-m" x="470" y="134" text-anchor="start">Policy backs a remedy</text>
+<text class="dg-m" x="470" y="158" text-anchor="start">No personal data</text>
+<text class="dg-l" x="470" y="186" text-anchor="start">NEMO GUARDRAILS</text>
+<rect class="dg-box dg-dash" x="464" y="194" width="176" height="56" rx="10"/>
+<text class="dg-t" x="552" y="217" text-anchor="middle">Fact + audience rails</text>
+<text class="dg-s" x="552" y="235" text-anchor="middle">LLM-judged, off by default</text>
+<path class="dg-line" d="M95,138 L116,138" marker-end="url(#ah-safety)"/>
+<path class="dg-line" d="M318,138 L338,138" marker-end="url(#ah-safety)"/>
+<path class="dg-line" d="M430,138 L450,138" marker-end="url(#ah-safety)"/>
+<path class="dg-line" d="M652,138 L670,138" marker-end="url(#ah-safety)"/>
+<path class="dg-line" d="M500,262 L500,278 L385,278 L385,168" marker-end="url(#ah-safety)"/>
+<text class="dg-s" x="393" y="226" text-anchor="start">one retry</text>
 </svg>
 </div>
-<figcaption>The solid checks need no model and always run. The dashed rails are LLM-judged: built, but switched off by default.</figcaption>
+<figcaption>The solid checks are Guardrails AI validators: they need no model and always run. The dashed rails are NeMo Guardrails self-check rails: LLM-judged, built, but switched off by default.</figcaption>
 </figure>
 
         <article class="note" id="safety-policy">
@@ -152,10 +157,60 @@
 <figcaption>Each guard implements a clause of the company's own policies, which sit in the corpus beside the rest.</figcaption>
 </figure>
         </article>
+        <article class="note" id="safety-frameworks">
+          <h2><a href="#safety-frameworks">Two guardrail frameworks, one job each</a></h2>
+          <p>The guards are built on two open-source frameworks, and each does the part it is suited to. Guardrails AI runs every check that needs no model. NeMo Guardrails runs the checks that need a model's judgment. Text always meets Guardrails AI first, and a NeMo rail runs only on text that has already passed, so a judge call is never spent on a draft that a free check would reject.</p>
+          <p><strong>Guardrails AI.</strong> The deterministic checks are Guardrails AI validators, combined into four guards: one for text coming in, one for drafts, one for answers to an agent's lookups, and one that scrubs resolved tickets before they become past cases. Two validators come from the Guardrails Hub: a length check, and PII detection backed by Microsoft Presidio. Four are custom validators written for this project and registered with the framework: credential masking, citations that point at real sources, figures found in the sources, and policy behind any remedy. Each validator's on-fail action suits its guard. A length out of range rejects the text. The input guard's masking fixes the text and passes on the masked version. The output guards fix nothing and report every failure, because each failure message becomes an instruction for the one retry. The same input guard also masks the text the email screen's model reads and the complaint a department question is written from.</p>
+          <p><strong>NeMo Guardrails.</strong> The judged checks are NeMo Guardrails' self-check rails, configured with this project's own prompts and pointed at OpenRouter. NeMo is used in check-only mode: the graph writes every draft itself, and NeMo is only asked whether a given text passes. Three rails are in use: self check input on the way in, and self check facts and self check output on the way out. The output rails have two prompt sets, one for answers written to an agent and one for replies to a customer, because a draft can be right for one reader and wrong for the other. Each rail's block maps to its own feedback line, written in the same instruction style as the validators, so the retry knows what to fix.</p>
+<figure class="diagram">
+<div class="diagram__scroll">
+<svg viewBox="0 0 760 296" role="img" aria-label="What runs in Guardrails AI and what runs in NeMo Guardrails">
+<defs><marker id="ah-frameworks" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="dg-head" d="M0,0 L10,5 L0,10 z"/></marker></defs>
+<rect class="dg-box" x="10" y="10" width="342" height="276" rx="12"/>
+<text class="dg-t" x="28" y="38" text-anchor="start">Guardrails AI</text>
+<text class="dg-s" x="28" y="56" text-anchor="start">validators: local, no model, always on</text>
+<text class="dg-l" x="28" y="86" text-anchor="start">FROM THE HUB</text>
+<text class="dg-m" x="28" y="108" text-anchor="start">Length check</text>
+<text class="dg-m" x="28" y="130" text-anchor="start">PII detection</text>
+<text class="dg-s" x="28" y="146" text-anchor="start">Presidio, + Aadhaar and PAN</text>
+<text class="dg-l" x="28" y="176" text-anchor="start">CUSTOM</text>
+<text class="dg-m" x="28" y="198" text-anchor="start">Credential masking</text>
+<text class="dg-m" x="28" y="220" text-anchor="start">Citations are real</text>
+<text class="dg-m" x="28" y="242" text-anchor="start">Figures in the sources</text>
+<text class="dg-m" x="28" y="264" text-anchor="start">Policy behind a remedy</text>
+<text class="dg-l" x="212" y="86" text-anchor="start">FOUR GUARDS</text>
+<text class="dg-m" x="212" y="108" text-anchor="start">Input</text>
+<text class="dg-s" x="212" y="124" text-anchor="start">rejects, or masks</text>
+<text class="dg-m" x="212" y="150" text-anchor="start">Draft</text>
+<text class="dg-s" x="212" y="166" text-anchor="start">reports every failure</text>
+<text class="dg-m" x="212" y="192" text-anchor="start">Lookup answer</text>
+<text class="dg-s" x="212" y="208" text-anchor="start">a case may stand alone</text>
+<text class="dg-m" x="212" y="234" text-anchor="start">Case scrubber</text>
+<text class="dg-s" x="212" y="250" text-anchor="start">masks names too</text>
+<path class="dg-line" d="M352,148 L406,148" marker-end="url(#ah-frameworks)"/>
+<text class="dg-s" x="380" y="124" text-anchor="middle">if it</text>
+<text class="dg-s" x="380" y="138" text-anchor="middle">passes</text>
+<rect class="dg-box dg-dash" x="408" y="10" width="342" height="276" rx="12"/>
+<text class="dg-t" x="426" y="38" text-anchor="start">NeMo Guardrails</text>
+<text class="dg-s" x="426" y="56" text-anchor="start">self-check rails: LLM-judged, off by default</text>
+<text class="dg-l" x="426" y="86" text-anchor="start">ON THE WAY IN</text>
+<text class="dg-m" x="426" y="108" text-anchor="start">self check input</text>
+<text class="dg-s" x="426" y="124" text-anchor="start">cheaper model: injection, or abuse with no complaint</text>
+<text class="dg-l" x="426" y="156" text-anchor="start">ON THE WAY OUT</text>
+<text class="dg-m" x="426" y="178" text-anchor="start">self check facts</text>
+<text class="dg-s" x="426" y="194" text-anchor="start">judge model: each claim against the extracts</text>
+<text class="dg-m" x="426" y="218" text-anchor="start">self check output</text>
+<text class="dg-s" x="426" y="234" text-anchor="start">judge model: written for the right reader</text>
+<text class="dg-s" x="426" y="264" text-anchor="start">Two prompt sets: to an agent, to a customer</text>
+</svg>
+</div>
+<figcaption>Guardrails AI checks every message and draft at no model cost. NeMo Guardrails adds the judgment calls on top, and only for text that has already passed.</figcaption>
+</figure>
+        </article>
 
         <article class="note" id="safety-masking">
           <h2><a href="#safety-masking">Masking before any model sees the text</a></h2>
-          <p>The input guard runs first, on every chat message and every ticket. It checks the length, 1 to 8,300 characters, which fits a ticket's 200-character subject and 8,000-character body joined together. Then Microsoft Presidio, through Guardrails AI, masks card numbers, Aadhaar and PAN numbers, email addresses and phone numbers. Presidio ships its Aadhaar and PAN recognizers switched off, so they are switched on here. Presidio has no recognizer for credentials, so a pattern masks an OTP, UPI PIN or CVV together with its digits.</p>
+          <p>The input guard runs first, on every chat message and every ticket. It checks the length, 1 to 8,300 characters, which fits a ticket's 200-character subject and 8,000-character body joined together. Then Guardrails AI's PII validator, which runs Microsoft Presidio, masks card numbers, Aadhaar and PAN numbers, email addresses and phone numbers. Presidio ships its Aadhaar and PAN recognizers switched off, so they are switched on here. Presidio has no recognizer for credentials, so a custom Guardrails AI validator masks an OTP, UPI PIN or CVV together with its digits.</p>
           <p>The masked text replaces the original in the run's state, so every later step sees only the masked version: the analysis, the searches, the drafter, the guards, and the chat transcript that gets stored. Presidio runs locally with a spaCy model, loaded once per process. Guardrails AI sends usage telemetry by default; that is switched off, so the guard itself sends nothing off the machine.</p>
 <figure class="diagram">
 <div class="diagram__scroll">
@@ -187,7 +242,7 @@
 
         <article class="note" id="safety-grounding">
           <h2><a href="#safety-grounding">Grounding checks that need no model</a></h2>
-          <p>Every draft passes the output guard before anyone sees it. Its checks need no model, so they cost nothing and always run:</p>
+          <p>Every draft passes the output guard before anyone sees it. It is a Guardrails AI guard of four validators: three custom ones written for this project and the Hub's PII detector. None of them needs a model, so they cost nothing and always run:</p>
           <ul>
             <li><strong>Citations are real.</strong> The draft cites at least one source, and every [n] is a number it was given.</li>
             <li><strong>Figures come from the sources.</strong> Every amount, percentage and duration in the draft must appear among the numbers in the sources it was offered. This catches the failure the AI policy warns about by name: a confident 60-day window where the corpus says 30.</li>
@@ -232,8 +287,8 @@
         </article>
 
         <article class="note" id="safety-rails">
-          <h2><a href="#safety-rails">LLM-judged rails, built and switched off</a></h2>
-          <p>Two kinds of mistake get past checks that only read numbers and citation markers: a remedy invented in words, and a draft written for the wrong reader. For those there are LLM-judged rails, built with NeMo Guardrails and used only as checks, because the graph does its own generation. On the way in, a rail on the cheaper model flags text aimed at the assistant rather than a complaint, and abuse with no complaint in it. On the way out, a judge model fact-checks the draft against the extracts and checks its audience: a chat answer must be written to the agent, with no greeting or sign-off, and a customer reply must never mention past cases, other customers or internal scores, or blame the customer.</p>
+          <h2><a href="#safety-rails">NeMo Guardrails rails, built and switched off</a></h2>
+          <p>Two kinds of mistake get past checks that only read numbers and citation markers: a remedy invented in words, and a draft written for the wrong reader. For those there are LLM-judged rails, built with NeMo Guardrails and used only as checks, because the graph does its own generation. On the way in, the self check input rail, on the cheaper model, flags text aimed at the assistant rather than a complaint, and abuse with no complaint in it. On the way out, a judge model runs two rails: self check facts tests the draft against the extracts, and self check output tests its audience: a chat answer must be written to the agent, with no greeting or sign-off, and a customer reply must never mention past cases, other customers or internal scores, or blame the customer.</p>
           <p>NeMo's fact check answers only yes or no, which gives a retry nothing to fix. So after a block, a claim finder on the cheaper model names up to 5 unsupported claims: enough to act on, without turning the feedback into a second draft. If it finds none, or fails, the draft stays blocked with the general reason. On a ticket the fact check doesn't see the complaint, so a remedy the customer demands never counts as evidence for it. The rails run only after the deterministic checks pass, and only on masked text.</p>
           <p>When the judge was picked, a test on the 30 goldens found that the smallest model caught 2 of 5 invented remedies and the next size up caught all 5, with 5 of the 30 drafts ending up caveated. The model the setting points to now hasn't been measured yet. The rails are off by default. Faithfulness measured about 0.99 on the generation eval and 0.98 on the ticket graph, so a judge call on every request would cost more than the failures it would catch.</p>
           <p>That leaves a known gap. With the rails off, a passing draft has real citations, figures found in the sources, policy behind any remedy and no personal data. A remedy that is wrong in words, with no figure in it, reaches the reviewer unflagged; see <a href="issues.html#issue-remedy">drafts offered remedies where policy hands off</a>.</p>
@@ -272,7 +327,7 @@
         <article class="note" id="safety-fail-closed">
           <h2><a href="#safety-fail-closed">When a check can't run</a></h2>
           <p>Every guard fails closed. If the input guard can't run, the message is blocked and the agent gets the fixed note to handle it by hand. If the output guard can't run, the draft is treated as failing its checks, so it is retried, then caveated in chat or held for review on a ticket. Nothing passes because a check was down.</p>
-          <p>Two settings act as switches: one turns the whole guard layer off, and one turns the LLM-judged rails on. Every guard run is counted in the metrics as passed, blocked or errored, so a guard that starts erroring shows up as errors rather than hiding among the blocks. The one deliberate exception to failing closed is the screen on inbound email, which fails open so that a real complaint is never dropped.</p>
+          <p>Two settings act as switches: one turns the whole guard layer off, and one turns the NeMo Guardrails rails on. Every guard run is counted in the metrics as passed, blocked or errored, so a guard that starts erroring shows up as errors rather than hiding among the blocks. The one deliberate exception to failing closed is the screen on inbound email, which fails open so that a real complaint is never dropped.</p>
 <figure class="diagram">
 <div class="diagram__scroll">
 <svg viewBox="0 0 760 212" role="img" aria-label="What each guard does when it passes, fails, or cannot run">
